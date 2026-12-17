@@ -19,8 +19,11 @@ const {
   dQ,
   dQAll,
   timeoutElOp,
-  parseYTVideoId
+  parseYTVideoId,
+  isSafeFilename,
 } = utils({from: "player"});
+
+const FOLKWIKI_ABC_URL = "https://s3.amazonaws.com/compatibility.folktabs.com/abc/folkwiki/";
 
 function ABCPlayer({
   abcjs,
@@ -453,12 +456,15 @@ ABCPlayer.prototype.onChangeSong = function() {
     this.disableScrolling();
     this.domBinding.scrollingNotesWrapper.show("inline-block");
   }
-  if (this.currentSong.media) {
-    const videoId = parseYTVideoId(this.currentSong.media);
-    this.domBinding.YtLiteLoader.innerHTML = `<lite-youtube videoid="${videoId}" playlabel="${this.currentSong.name}"></lite-youtube>`;
-  }
-  else {
-    this.domBinding.YtLiteLoader.innerHTML = ``; 
+  //the title and media url come from the ABC (which can be fetched or user-created),
+  //so build the element with DOM APIs rather than interpolating them into HTML
+  this.domBinding.YtLiteLoader.textContent = "";
+  const videoId = parseYTVideoId(this.currentSong.media);
+  if (videoId) {
+    const yt = document.createElement("lite-youtube");
+    yt.setAttribute("videoid", videoId);
+    yt.setAttribute("playlabel", this.currentSong.name || "");
+    this.domBinding.YtLiteLoader.appendChild(yt);
   }
   window.scrollTo({
     top: 0,
@@ -792,10 +798,17 @@ ABCPlayer.prototype.setCurrentSongFromClientParam = function() {
   this.disableRepeatingSegmentsFromClientParam();
   this.disableDurationalMarginsFromClientParam();
   const clientParam = parseInt(this.clientParams["cti"]);
-  if (this.clientParams["fn"]) {
-    const filename = this.clientParams["fn"];
-    fetch(`https://s3.amazonaws.com/compatibility.folktabs.com/abc/folkwiki/${filename}.abc`)
-      .then(data => data.text())
+  const filename = this.clientParams["fn"];
+  if (filename && !isSafeFilename(filename)) {
+    debugErr("Ignoring unsafe fn parameter");
+  }
+  if (isSafeFilename(filename)) {
+    fetch(`${FOLKWIKI_ABC_URL}${encodeURIComponent(filename)}.abc`)
+      .then(response => {
+        //without this an S3 error document would be added (and stored) as a song
+        if (!response.ok) throw new Error(`Could not load ${filename}: HTTP ${response.status}`);
+        return response.text();
+      })
       .then(data => {
         if (data) {
           debug("FETCH RESULT", data);
@@ -814,7 +827,8 @@ ABCPlayer.prototype.setCurrentSongFromClientParam = function() {
             debugErr(err);
           }
         }
-      });
+      })
+      .catch(debugErr);
   }
   else if (isNumber(clientParam)) {
     this.currentTuneIndex = clientParam;
