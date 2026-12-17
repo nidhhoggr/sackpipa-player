@@ -169,9 +169,16 @@ export default function({from} = {}) {
       return template.content.firstChild;
     },
     parseYTVideoId: function parseYTVideoId(url) {
+      if (!_.isString(url)) return false;
       var regExp = /^.*((youtu.be\/)|(v\/)|(\/u\/\w\/)|(embed\/)|(watch\?))\??v?=?([^#&?]*).*/;
       var match = url.match(regExp);
-      return (match&&match[7].length==11)? match[7] : false;
+      //a YouTube video id is exactly 11 characters of [A-Za-z0-9_-]
+      return (match && /^[\w-]{11}$/.test(match[7])) ? match[7] : false;
+    },
+    //filenames are interpolated into a request URL (the ?fn= param), so only
+    //allow plain names: no path separators, dots, or anything needing encoding
+    isSafeFilename: function isSafeFilename(filename) {
+      return _.isString(filename) && /^[\w-]+$/.test(filename);
     }
   }
 }
