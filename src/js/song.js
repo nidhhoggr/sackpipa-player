@@ -110,19 +110,21 @@ ABCSong.prototype.load = function() {
         }
         break;
       case "Key":
-        if (this.transposition) return;
+        //break (not return) so the line still reaches _tmpAbc below
+        if (this.transposition) break;
         //note, this is not to be confused with the native directive
         //for transposition which is spelled "transpose=[integer]"
         //this allows leveraging of both simultaneously or one or 
         //the other exclusively. trust that you will need to experiment
         //with all different permutations depending on the song and
         //its musical composition
-        matched = line.match(/transposition=(0|-?[1-9])/);
+        matched = line.match(/transposition=(-?\d+)/);
         let transposition = 0;
         if (matched?.[1]) {
           transposition = parseInt(matched[1]);
           this.transposition = transposition
-          this.original.transposition ??= transposition;
+          //the constructor seeds this with 0, so ??= would never assign it
+          this.original.transposition = transposition;
         }
         
         matched = line.match(/fgp=(0|1)/);
@@ -153,7 +155,7 @@ ABCSong.prototype.load = function() {
         break;
       case "Tempo":
         //we already set the custom tempo for this song
-        if (this.hasCustomTempo) return;
+        if (this.hasCustomTempo) break;
         //this is not to be confused with the native directive
         //for tempo which uses meters and allows arbitrary comments 
         //wrapped in double-qoutes which we utilize for parsing
@@ -218,27 +220,29 @@ String.prototype.isEmpty = function() {
 
 ABCSong.prototype.insertInformationField = function({line}) {
   if (!line.isInfoField()) {
-    return false;
     debugErr(`prefix is malformed and requires a : delimiter: ${line}`);
+    return false;
   }
-  
+
   const key = line[0];
   const mappingValue = getInfoFieldMapping({key});
 
   if (!mappingValue) {
-    debugErr(`Could not get mapping from prefix: ${key}`); 
+    debugErr(`Could not get mapping from prefix: ${key}`);
   }
   const newLineDelimited = this.abc.toString().split("\n");
-  const newLineDelimitedLength = newLineDelimited.length; 
-  let i, _line, infoFields, songLines;
-  for (i in newLineDelimited) {
-    _line = newLineDelimited[i];
-    if (!_line.isInfoField() && !_line.isCharsetHeader() && !_line.isEmpty()) {
-      infoFields = newLineDelimited.slice(0, i);
-      songLines = newLineDelimited.slice(i);
-      break;
-    }
+  //the field goes in front of the first music line
+  let splitAt = newLineDelimited.findIndex((_line) => (
+    !_line.isInfoField() && !_line.isCharsetHeader() && !_line.isEmpty()
+  ));
+  if (splitAt === -1) {
+    //header only: add the field after the last non-empty line, because a blank
+    //line would end the tune
+    splitAt = newLineDelimited.length;
+    while (splitAt > 0 && newLineDelimited[splitAt - 1].isEmpty()) splitAt--;
   }
+  const infoFields = newLineDelimited.slice(0, splitAt);
+  const songLines = newLineDelimited.slice(splitAt);
   infoFields.push(line);
   debug({infoFields, songLines});
   this.abc = [
@@ -316,31 +320,26 @@ ABCSong.prototype.setTempo = function(tempo) {
 ABCSong.prototype.setTransposition = function(semitones, cb) {
   const fieldKey = this.options.infoFieldKeyMapping["key"];
   const stringReplacement = `transpose=${semitones}`;
+  const existing = /transpose=-?\d*/;//anywhere in the line, not only at the end
   let isSet = false;
-  this.lineIterator((line, {isLastLine}) => {
-    if (line.containsPrefix(fieldKey)){
-      const transpoisitionMatched = line.match(/transpose=(?:-?\d+)?$/);
-      if (transpoisitionMatched) {//transposition already exists
-        debug(`Replacing existing transposition ${line}`);
-        this.abc = this.abc.replace(transpoisitionMatched[0], stringReplacement);
-        isSet = true;
-      }
-      else {//transpoisition doesnt exist so we simply add it
-        debug(`Transposition doesnt exist so well add it to ${line}`);
-        const stripped  = line.replace(/(\r\n|\n|\r)/gm, "");
-        this.abc = this.abc.replace(line, `${stripped} ${stringReplacement}`);
-        isSet = true;
-      }
+  //rewrite by line index; replacing by line text would hit the wrong line when
+  //two lines are identical, or re-match inside a line already rewritten
+  this.abc = this.abc.split("\n").map((line) => {
+    if (!line.containsPrefix(fieldKey)) return line;
+    isSet = true;
+    if (existing.test(line)) {//transposition already exists
+      debug(`Replacing existing transposition ${line}`);
+      return line.replace(existing, stringReplacement);
     }
-    else if (isLastLine && !isSet) {//last line and doesnt contain prefix
-      debug(`Transposition nor Key exists so well insert a line`);
-      this.insertInformationField({line: `${fieldKey}: ${stringReplacement}`});
-    }
-
-    if (isLastLine && cb) {
-      cb({isSet, abc: this.abc});
-    }
-  });
+    //transposition doesnt exist so we simply add it
+    debug(`Transposition doesnt exist so well add it to ${line}`);
+    return `${line.replace(/(\r\n|\n|\r)/gm, "")} ${stringReplacement}`;
+  }).join("\n");
+  if (!isSet) {
+    debug(`Transposition nor Key exists so well insert a line`);
+    isSet = this.insertInformationField({line: `${fieldKey}: ${stringReplacement}`});
+  }
+  cb?.({isSet, abc: this.abc});
 }
 
 

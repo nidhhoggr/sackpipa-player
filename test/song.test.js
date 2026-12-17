@@ -30,8 +30,21 @@ describe("header parsing", () => {
     expect(s._tuning).toBe("C/F");
   });
 
-  test.each([0, 1, 5, 9, -1, -9])("reads transposition=%i from the K: line", (n) => {
+  // Covers the whole player range (-12..12), including two-digit values.
+  test.each([0, 1, 5, 9, 10, 11, 12, -1, -9, -10, -12])("reads transposition=%i from the K: line", (n) => {
     expect(song(["X:1", "T:t", `K:Am transposition=${n}`, "|C|"]).transposition).toBe(n);
+  });
+
+  test("records the K: line transposition as the original", () => {
+    const s = song(["X:1", "T:t", "K:Am transposition=3", "|C|"]);
+    expect(s.transposition).toBe(3);
+    expect(s.original.transposition).toBe(3);
+  });
+
+  test("only the first K: line sets the transposition", () => {
+    const s = song(["X:1", "T:t", "K:Am transposition=3", "|C|", "K:G transposition=7", "|D|"]);
+    expect(s.transposition).toBe(3);
+    expect(s.original.transposition).toBe(3);
   });
 });
 
@@ -46,6 +59,29 @@ describe("disableRepeatingSegments", () => {
   test("leaves the ABC untouched when repeats are enabled", () => {
     const lines = ["X:1", "T:t", "K:C", "|: A B c d :|"];
     expect(song(lines).abc).toBe(lines.join("\n"));
+  });
+
+  test("keeps a later K: line", () => {
+    const s = song(
+      ["X:1", "T:t", "M:4/4", "K:Am transposition=3", "|: A B :|", "K:G", "|: e f :|"],
+      noRepeats
+    );
+    expect(startingWith(s, "K:")).toEqual(["K:Am transposition=3", "K:G"]);
+  });
+
+  test("keeps a later Q: line", () => {
+    const s = song(
+      ["X:1", "T:t", 'Q:"BPM=90"', "K:C", "|: A :|", 'Q:"BPM=120"', "|: B :|"],
+      noRepeats
+    );
+    expect(startingWith(s, "Q:")).toEqual(['Q:"BPM=90"', 'Q:"BPM=120"']);
+  });
+
+  test("changes only the music lines", () => {
+    const lines = ["X:1", "T:t", "M:4/4", "K:Am transposition=3", "|: A B :|", "K:G", "|: e f :|"];
+    const out = linesOf(song(lines, noRepeats));
+    expect(out).toHaveLength(lines.length);
+    expect(out).toEqual(["X:1", "T:t", "M:4/4", "K:Am transposition=3", "| A B |", "K:G", "| e f |"]);
   });
 });
 
@@ -65,6 +101,18 @@ describe("setTempo", () => {
     expect(lines).toContain("Q: 100");
     expect(lines.indexOf("Q: 100")).toBeLessThan(lines.indexOf("|C|"));
   });
+
+  test("works on a tune with a header and no music lines", () => {
+    const s = song(["X:1", "T:t", "K:C"]);
+    s.setTempo(100);
+    expect(linesOf(s)).toEqual(["X:1", "T:t", "K:C", "Q: 100"]);
+  });
+
+  test("adds the field before trailing blank lines on a header-only tune", () => {
+    const s = song(["X:1", "T:t", "K:C", "", ""]);
+    s.setTempo(100);
+    expect(linesOf(s)).toEqual(["X:1", "T:t", "K:C", "Q: 100", "", ""]);
+  });
 });
 
 describe("setTransposition", () => {
@@ -80,6 +128,30 @@ describe("setTransposition", () => {
     expect(startingWith(s, "K:")).toEqual(["K:Am transpose=-3"]);
   });
 
+  test("replaces transpose= in the middle of the K: line", () => {
+    const s = song(["X:1", "T:t", "K:Am fgp=1 transpose=0 tuning=0", "|C|"]);
+    s.setTransposition(5);
+    expect(startingWith(s, "K:")).toEqual(["K:Am fgp=1 transpose=5 tuning=0"]);
+  });
+
+  test("is repeatable", () => {
+    const s = song(["X:1", "T:t", "K:Am fgp=1 transpose=0 tuning=0", "|C|"]);
+    [5, -2, 12, 0].forEach((n) => s.setTransposition(n));
+    expect(startingWith(s, "K:")).toEqual(["K:Am fgp=1 transpose=0 tuning=0"]);
+  });
+
+  test("leaves the custom transposition= parameter alone", () => {
+    const s = song(["X:1", "T:t", "K:Am transposition=3", "|C|"]);
+    s.setTransposition(5);
+    expect(startingWith(s, "K:")).toEqual(["K:Am transposition=3 transpose=5"]);
+  });
+
+  test("updates each K: line once, even when two lines are identical", () => {
+    const s = song(["X:1", "T:t", "K:Am", "|C|", "K:Am", "|D|"]);
+    s.setTransposition(5);
+    expect(startingWith(s, "K:")).toEqual(["K:Am transpose=5", "K:Am transpose=5"]);
+  });
+
   test("inserts a K: line when the tune has none", () => {
     const s = song(["X:1", "T:t", "|C|"]);
     s.setTransposition(4);
@@ -92,52 +164,11 @@ describe("setTransposition", () => {
     s.setTransposition(2, cb);
     expect(cb).toHaveBeenCalledWith({ isSet: true, abc: s.abc });
   });
-});
 
-// Known bugs, from the code review. Each is marked `test.failing`: the suite stays green
-// now, and the PR that fixes the bug changes it to a plain `test`.
-describe("known bugs", () => {
-  // PR 2: `return` inside the K / Q cases skips `_tmpAbc[key] = line`, so the line is lost.
-  test.failing("keeps a later K: line when repeats are disabled", () => {
-    const s = song(
-      ["X:1", "T:t", "M:4/4", "K:Am transposition=3", "|: A B :|", "K:G", "|: e f :|"],
-      noRepeats
-    );
-    expect(startingWith(s, "K:")).toEqual(["K:Am transposition=3", "K:G"]);
-  });
-
-  test.failing("keeps a later Q: line when repeats are disabled", () => {
-    const s = song(
-      ["X:1", "T:t", 'Q:"BPM=90"', "K:C", "|: A :|", 'Q:"BPM=120"', "|: B :|"],
-      noRepeats
-    );
-    expect(startingWith(s, "Q:")).toEqual(['Q:"BPM=90"', 'Q:"BPM=120"']);
-  });
-
-  // PR 2: the regex is /transposition=(0|-?[1-9])/, so 10..12 parse as 1.
-  test.failing.each([10, 11, 12, -10, -12])("reads transposition=%i from the K: line", (n) => {
-    expect(song(["X:1", "T:t", `K:Am transposition=${n}`, "|C|"]).transposition).toBe(n);
-  });
-
-  // PR 2: the transpose= regex is anchored to the end of the line, so a value in the
-  // middle (the editor's default template) is not replaced and a second one is appended.
-  test.failing("replaces transpose= in the middle of the K: line", () => {
-    const s = song(["X:1", "T:t", "K:Am fgp=1 transpose=0 tuning=0", "|C|"]);
-    s.setTransposition(5);
-    expect(startingWith(s, "K:")).toEqual(["K:Am fgp=1 transpose=5 tuning=0"]);
-  });
-
-  // PR 2: insertInformationField never finds a music line, so infoFields is undefined.
-  test.failing("setTempo works on a tune with a header and no music lines", () => {
-    const s = song(["X:1", "T:t", "K:C"]);
-    s.setTempo(100);
-    expect(linesOf(s)).toContain("Q: 100");
-  });
-
-  // PR 2: the constructor seeds original.transposition with 0, so the later
-  // `original.transposition ??= ...` in load() never assigns. The player compares against
-  // this value to decide whether to show the "unset transposition" button.
-  test.failing("records the K: line transposition as the original", () => {
-    expect(song(["X:1", "T:t", "K:Am transposition=3", "|C|"]).original.transposition).toBe(3);
+  test("reports isSet when it had to insert a K: line", () => {
+    const s = song(["X:1", "T:t", "|C|"]);
+    const cb = jest.fn();
+    s.setTransposition(2, cb);
+    expect(cb).toHaveBeenCalledWith({ isSet: true, abc: s.abc });
   });
 });
