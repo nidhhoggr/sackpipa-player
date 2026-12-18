@@ -118,3 +118,206 @@ describe("durational margins from the URL", () => {
     expect(player.isEnabled.disableDurationalMargins).toBe(false);
   });
 });
+
+describe("handleError", () => {
+  beforeEach(() => jest.useFakeTimers());
+  afterEach(() => jest.useRealTimers());
+
+  function errorPlayer(overrides = {}) {
+    const player = makePlayer();//replaces the global window
+    global.window.location.reload = jest.fn();
+    Object.assign(player.options, { errorReloadLimit: 5, errorReloadDisabled: false, errorReloadResetDuration: 20000 }, overrides);
+    //updateState normally persists and then calls onFinish; run it straight through
+    player.updateState = jest.fn((args) => args.onFinish?.());
+    return player;
+  }
+
+  test("reloads with the error count bumped, after a delay", () => {
+    const player = errorPlayer();
+    player.handleError({ message: "boom" });
+    expect(player.updateState).not.toHaveBeenCalled();
+    jest.advanceTimersByTime(2000);
+    expect(player.updateState).toHaveBeenCalledWith(expect.objectContaining({ errorReloadCount: 1 }));
+    expect(window.location.reload).toHaveBeenCalledTimes(1);
+  });
+
+  test("a rejected promise (PromiseRejectionEvent) is handled", () => {
+    const player = errorPlayer();
+    player.handleError({ reason: new Error("rejected") });
+    jest.advanceTimersByTime(2000);
+    expect(window.location.reload).toHaveBeenCalledTimes(1);
+  });
+
+  test("an AudioBufferSourceNode error does not reload", () => {
+    const player = errorPlayer();
+    const reason = new Error("Failed to set the 'buffer' property on 'AudioBufferSourceNode': nope");
+    player.handleError({ reason });//unhandledrejection
+    player.handleError({ message: reason.message });//error event
+    jest.advanceTimersByTime(2000);
+    expect(player.updateState).not.toHaveBeenCalled();
+    expect(window.location.reload).not.toHaveBeenCalled();
+  });
+
+  test("does not reload when errorReloadDisabled", () => {
+    const player = errorPlayer({ errorReloadDisabled: true });
+    player.handleError({ message: "boom" });
+    jest.advanceTimersByTime(2000);
+    expect(window.location.reload).not.toHaveBeenCalled();
+  });
+
+  test("at the limit it stops reloading and resets the count after errorReloadResetDuration", () => {
+    const player = errorPlayer();
+    player.errorReloadCount = 5;
+    player.handleError({ message: "boom" });
+    jest.advanceTimersByTime(2000);
+    expect(window.location.reload).not.toHaveBeenCalled();
+    expect(player.errorReloadCount).toBe(5);
+    jest.advanceTimersByTime(18000);
+    expect(player.errorReloadCount).toBe(0);
+  });
+});
+
+describe("onKeyDown", () => {
+  function keyPlayer() {
+    const player = makePlayer();
+    player.ldCover = { isOn: () => false };
+    Object.assign(player, {
+      start: jest.fn(),
+      songPrev: jest.fn(),
+      songNext: jest.fn(),
+      reloadWindow: jest.fn(),
+      enableFullscreen: jest.fn(),
+    });
+    return player;
+  }
+  const key = (keyCode, extra = {}) => ({ keyCode, preventDefault: jest.fn(), ...extra });
+  const { keyCodes } = makePlayer().playerOptions;
+
+  test.each([
+    ["prev", "songPrev"],
+    ["play", "start"],
+    ["next", "songNext"],
+    ["refresh", "reloadWindow"],
+    ["esc", "reloadWindow"],
+    ["fullscreen", "enableFullscreen"],
+  ])("%s runs %s and stops the browser acting on the key too", (name, method) => {
+    const player = keyPlayer();
+    const evt = key(keyCodes[name]);
+    player.onKeyDown(evt);
+    expect(player[method]).toHaveBeenCalledTimes(1);
+    expect(evt.preventDefault).toHaveBeenCalled();
+  });
+
+  test("F5 is not left to the browser (it would reload without the player's state)", () => {
+    const player = keyPlayer();
+    const evt = key(116);
+    player.onKeyDown(evt);
+    expect(evt.preventDefault).toHaveBeenCalled();
+  });
+
+  test("other keys are left alone", () => {
+    const player = keyPlayer();
+    const evt = key(65);
+    player.onKeyDown(evt);
+    expect(evt.preventDefault).not.toHaveBeenCalled();
+    expect(player.start).not.toHaveBeenCalled();
+  });
+
+  test("ignores shortcuts while the song editor is open", () => {
+    const player = keyPlayer();
+    player.ldCover = { isOn: () => true };
+    const evt = key(keyCodes.play);
+    player.onKeyDown(evt);
+    expect(player.start).not.toHaveBeenCalled();
+    expect(evt.preventDefault).not.toHaveBeenCalled();
+  });
+
+  test("ignores keys typed into an input", () => {
+    const player = keyPlayer();
+    const evt = key(keyCodes.fullscreen, { target: { tagName: "INPUT" } });
+    player.onKeyDown(evt);
+    expect(player.enableFullscreen).not.toHaveBeenCalled();
+    expect(evt.preventDefault).not.toHaveBeenCalled();
+  });
+});
+
+describe("noteScrollerItemOnClick", () => {
+  function clickPlayer() {
+    const player = makePlayer();
+    player.assessState = jest.fn();
+    player.synthControl = { randomAccessBy: jest.fn() };
+    player.audioParams = { visualObj: { noteTimings: { 2: { start: 0 } } } };
+    return player;
+  }
+
+  //a note's <section>, the h4/div inside it, and the pnWrapper div around it
+  function noteDom(ensindex = "7") {
+    const section = {
+      localName: "section",
+      dataset: { ensindex, notetimingindex: "2", percentage: "0_5" },
+      closest: (sel) => (sel === "section[data-ensindex]" ? section : null),
+      querySelector: () => null,
+    };
+    const child = { localName: "h4", closest: (sel) => (sel === "section[data-ensindex]" ? section : null), querySelector: () => null };
+    const wrapper = { localName: "div", closest: () => null, querySelector: (sel) => (sel === "section[data-ensindex]" ? section : null) };
+    return { section, child, wrapper };
+  }
+
+  test.each(["section", "child", "wrapper"])("a click on the %s seeks to the note and records its index", (where) => {
+    const player = clickPlayer();
+    const dom = noteDom("7");
+    player.noteScrollerItemOnClick({ target: dom[where] });
+    expect(player.assessState).toHaveBeenCalledWith({ currentNoteIndex: 7 });
+    expect(player.synthControl.randomAccessBy).toHaveBeenCalledWith({ percent: 0.5 });
+  });
+
+  test("an explicit currentNoteIndex wins", () => {
+    const player = clickPlayer();
+    const dom = noteDom("7");
+    player.getNoteScrollerItem = () => dom.section;
+    player.noteScrollerItemOnClick(undefined, { currentNoteIndex: 3 });
+    expect(player.assessState).toHaveBeenCalledWith({ currentNoteIndex: 3 });
+  });
+
+  test("a click that is not on a note does nothing", () => {
+    const player = clickPlayer();
+    player.noteScrollerItemOnClick({ target: { closest: () => null, querySelector: () => null } });
+    player.noteScrollerItemOnClick(undefined);
+    player.noteScrollerItemOnClick({});
+    expect(player.assessState).not.toHaveBeenCalled();
+    expect(player.synthControl.randomAccessBy).not.toHaveBeenCalled();
+  });
+});
+
+describe("abc clickListener", () => {
+  function listenerPlayer() {
+    const player = makePlayer();
+    player.noteScrollerItemOnClick = jest.fn();
+    player.assessState = jest.fn();
+    player.setNoteDiagram = jest.fn();
+    player.synthControl = { visualObj: { millisecondsPerMeasure: () => 1000 } };
+    player.abcjs = { synth: { playEvent: jest.fn(() => Promise.resolve()) } };
+    return player;
+  }
+
+  //clickListener returns nothing; let the playEvent promise settle
+  const settle = () => new Promise((resolve) => setImmediate(resolve));
+
+  test("a clicked note selects it in the scroller", () => {
+    const player = listenerPlayer();
+    player.abcOptions.clickListener({ midiPitches: [{ cmd: "note", pitch: 60, duration: 1, ensIndexes: [4] }] });
+    return settle().then(() => {
+      expect(player.noteScrollerItemOnClick).toHaveBeenCalledWith(undefined, { currentNoteIndex: 4 });
+      expect(player.assessState).toHaveBeenCalledWith({ currentNoteIndex: 4 });
+    });
+  });
+
+  test("a note with no usable index does not assess state with undefined", () => {
+    const player = listenerPlayer();
+    player.abcOptions.clickListener({ midiPitches: [{ cmd: "note", pitch: 60, duration: 1 }] });
+    return settle().then(() => {
+      expect(player.noteScrollerItemOnClick).not.toHaveBeenCalled();
+      expect(player.assessState).not.toHaveBeenCalled();
+    });
+  });
+});

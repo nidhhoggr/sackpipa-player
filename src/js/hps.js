@@ -285,22 +285,12 @@ HPS.prototype.init = function() {
   return self;
 };
 
+//Whether the event happened over the scroller. This used to read e.path, which
+//Chrome removed in v109, so wheel scrolling silently stopped working there.
 HPS.prototype.isHoveringWithinWrapper = function(e) {
-  if (!e) return false; 
-  const self = this;
-  let i, p, found = false;
-  for (i in e.path) {
-    p = e.path[i];
-    if (p && p.className && p.className.toString().includes(self.wrapperName.replace('.',''))) {
-      found = true;
-      break;
-    }
-    else if (i > 3) {
-      break;
-    } 
-  }
-
-  return found;
+  const target = e?.target;
+  if (!target || !this.wrapper) return false;
+  return this.wrapper === target || !!this.wrapper.contains?.(target);
 }
 
 HPS.prototype.applyStyle = function applyStyle(elem, css, saveOrigin = true) {

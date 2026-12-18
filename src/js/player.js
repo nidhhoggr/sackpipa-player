@@ -116,6 +116,9 @@ function ABCPlayer({
     "ldcvTransposeDown",
   ];
 
+  //buttons that keep firing (by 5) while the mouse is held down
+  this.repeatWhileHeld = ["transposeUp", "transposeDown", "tempoUp", "tempoDown"];
+
   this.domBindingKeys = [
     ...this.domButtonSelectors,
     "currentTransposition",
@@ -176,9 +179,10 @@ function ABCPlayer({
           const firstPitch = _.get(abcElem, "midiPitches[0]");
           if (firstPitch) {
             const currentNoteIndex = _.get(firstPitch, "ensIndexes[0]");
-            if (currentNoteIndex >= 0) 
+            if (currentNoteIndex >= 0) {
               this.noteScrollerItemOnClick(undefined, {currentNoteIndex: currentNoteIndex});
               this.assessState({currentNoteIndex});
+            }
           }
         }
       }).catch((error) => {
@@ -509,6 +513,73 @@ ABCPlayer.prototype.reloadSongSelector = function({playerInstance: player}) {
   });
 }
 
+const AUDIO_BUFFER_ERROR = "Failed to set the 'buffer' property on 'AudioBufferSourceNode'";
+
+//Handles uncaught errors and unhandled rejections: reload the page (keeping state in the url)
+//up to errorReloadLimit times, then wait errorReloadResetDuration before counting again.
+ABCPlayer.prototype.handleError = function handleError(err) {
+  debugErr(err);
+  //an ErrorEvent has .message / .error, a PromiseRejectionEvent has .reason
+  const message = String(err?.message || err?.error?.message || err?.reason?.message || err?.reason || err || "");
+  debugErr(`Error occurred: ${message}`);
+  const { errorReloadLimit, errorReloadDisabled, errorReloadResetDuration } = this.options || {};
+  if (this.errorReloadCount < errorReloadLimit) {
+    setTimeout(() => {
+      if (message.includes(AUDIO_BUFFER_ERROR)) {
+        return debugErr(`Skipping reload when error matching 'AudioBufferSourceNode'`);
+      }
+      if (!errorReloadDisabled) {
+        this.updateState({
+          errorReloadCount: this.errorReloadCount + 1,
+          onFinish: () => {
+            window.location.reload();
+          }
+        });
+      }
+    }, 2000);
+  }
+  else if (this.errorReloadCount >= errorReloadLimit) {
+    setTimeout(() => {
+      this.errorReloadCount = 0;
+    }, errorReloadResetDuration);
+  }
+}
+
+//Keyboard shortcuts. The keys are function keys (F5 refresh, F7-F9 prev/play/next) that the
+//browser also acts on, so a handled key must not fall through to the browser.
+ABCPlayer.prototype.onKeyDown = function onKeyDown(evt) {
+  const { keyCode } = evt;
+  const { keyCodes } = this.playerOptions;
+  if (!keyCodes) return;
+  //if the song editor is on we won't listen to shortcuts
+  if (this.ldCover.isOn()) return;
+  //never take keys (the fullscreen shortcut is "f") from something being typed into
+  const tag = evt.target?.tagName;
+  if (evt.target?.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(tag)) return;
+  let handler;
+  if (keyCode === keyCodes.esc) {
+    handler = () => this.reloadWindow({cti: this.currentTuneIndex});
+  }
+  else if (keyCode === keyCodes.prev) {
+    handler = () => this.songPrev();
+  }
+  else if (keyCode === keyCodes.play) {
+    handler = () => this.start();
+  }
+  else if (keyCode === keyCodes.next) {
+    handler = () => this.songNext();
+  }
+  else if (keyCode === keyCodes.refresh) {
+    handler = () => this.reloadWindow();
+  }
+  else if (keyCode === keyCodes.fullscreen) {
+    handler = () => this.enableFullscreen();
+  }
+  if (!handler) return;
+  evt.preventDefault?.();
+  handler();
+}
+
 ABCPlayer.prototype.onDomButtonInteraction = function onDomButtonInteration({elName, e}) {
   if (!this[elName]) return;
   if (this.haltSetTuneEnabled && this.tuneSetCalled > 0) {
@@ -546,6 +617,8 @@ ABCPlayer.prototype.load = function() {
       try {
         clickBinder({
           el: this.domBinding[elName], 
+          //only the steppers repeat while held (by 5); holding start or a toggle must not
+          repeat: this.repeatWhileHeld.includes(elName),
           eventCb: (e) => {
             this.onDomButtonInteraction({elName, e});
           }
@@ -585,34 +658,6 @@ ABCPlayer.prototype.load = function() {
     this.songs.load({playerInstance: this});
     this.setCurrentSongFromClientParam();
 
-    const _handleErr = (err) => {
-      debugErr(err);
-      const error = err?.message || err?.error?.mesage || err;
-      debugErr(`Error occurred: ${error}`);
-      if (this.errorReloadCount < this.options?.errorReloadLimit) {
-        setTimeout(() => {
-          if (error?.reason?.message?.includes("Failed to set the 'buffer' property on 'AudioBufferSourceNode'")) {
-            return debugErr(`Skipping reload when error matching 'AudioBufferSourceNode'`);
-          }
-          else {
-            if (!this.options?.errorReloadDisabled) {
-              this.updateState({
-                errorReloadCount: this.errorReloadCount + 1,
-                onFinish: () => {
-                  window.location.reload();
-                }
-              });
-            }
-          }
-        }, 2000);
-      }
-      else if (this.errorReloadCount >= this.options?.errorReloadLimit) {
-        setTimeout(() => {
-          this.errorReloadCount = 0;
-        }, this.errorReloadResetDuration);
-      }
-    };
-    
     const urlProcessing = this.evaluateClientParams();
 
     const shouldEnablePageView = this.isEnabled.pageView;
@@ -638,7 +683,7 @@ ABCPlayer.prototype.load = function() {
       //decrese the width of the section
       onSuccesses.push(() => domAddClass({el: dQ("main"), className: "mobile"}));
       timeoutElOp({
-        el: this.domBinding.playercontrols,
+        el: () => this.domBinding.playercontrols,
         fn: (el) => el.style.transform = "scale(0.8)",
       });
     }
@@ -656,21 +701,15 @@ ABCPlayer.prototype.load = function() {
       this.processClientParams(urlProcessing);
       if (this.isEnabled.pageView) {
         timeoutElOp({
-          el: dQ("section.lastItem"),
+          el: () => dQ("section.lastItem"),
           fn: () => this.enablePageView({withReset: true}),
           waitStart: 2000,
         });
       }
       this.reloadSongSelector({playerInstance: player});
-      window.onerror = function (message, file, line, col, error) {
-        _handleErr(error);
-      };
-      window.addEventListener("error", function (e) {
-        _handleErr(e);
-      })
-      window.addEventListener('unhandledrejection', function (e) {
-        _handleErr(e);
-      })
+      //"error" also reaches window.onerror, so it is registered once, not both ways
+      window.addEventListener("error", (e) => this.handleError(e));
+      window.addEventListener("unhandledrejection", (e) => this.handleError(e));
       this.stateMgr.idleWatcher({
         playerInstance: this,
         inactiveTimeout: this.playerOptions.stateAssessmentInactivityTimeout,
@@ -683,32 +722,7 @@ ABCPlayer.prototype.load = function() {
         }
       });
     });
-    document.onkeydown = (evt) => {
-      evt = evt || window.event;
-      const { keyCode } = evt;
-      const { keyCodes } = this.playerOptions;
-      if (!keyCodes) return;
-      //if the song editor is on we won't listen to shortcuts
-      if (this.ldCover.isOn()) return;
-      if (keyCode === keyCodes.esc) { 
-        this.reloadWindow({cti: this.currentTuneIndex});
-      }
-      else if (keyCode === keyCodes.prev) {
-        this.songPrev();
-      }
-      else if (keyCode === keyCodes.play) {
-        this.start();
-      }
-      else if (keyCode === keyCodes.next) {
-        this.songNext();
-      }
-      else if (keyCode === keyCodes.refresh) {
-        this.reloadWindow();
-      }
-      else if (keyCode === keyCodes.fullscreen) {
-        this.enableFullscreen();
-      }
-    };
+    document.onkeydown = (evt) => this.onKeyDown(evt || window.event);
 
     if (this.haltSetTuneEnabled) {
       this.setTuneCheckerFilo = [];
@@ -1720,11 +1734,17 @@ ABCPlayer.prototype.noteScrollerItemOnClick = function noteScrollerItemOnClick(e
     const target = this.getNoteScrollerItem({currentNoteIndex});
     e = {target};
   }
-  if (!e) return;
-  if (e.target.localName !== "section") {
-    e = {target: e.target.querySelector("section")};
+  if (!e?.target) return;
+  //a click can land on the section itself, on its note name / diagram, or on the
+  //pnWrapper div around it; resolve each to the note's section
+  const section = e.target.closest?.("section[data-ensindex]") || e.target.querySelector?.("section[data-ensindex]");
+  if (!section) return;
+  e = {target: section};
+  //a click has no currentNoteIndex of its own; the section knows which note it is
+  if (!isNumber(currentNoteIndex)) {
+    const ensIndex = parseInt(section.dataset.ensindex, 10);
+    if (isNumber(ensIndex)) currentNoteIndex = ensIndex;
   }
-  if (!e) return;
   this.assessState({currentNoteIndex});
   const noteTimingIndex = _.get(e, "target.dataset.notetimingindex");
   const percentage = _.get(e, "target.dataset.percentage", 0);
@@ -1742,7 +1762,7 @@ ABCPlayer.prototype.noteScrollerItemOnClick = function noteScrollerItemOnClick(e
 
 ABCPlayer.prototype.noteScrollerAddItems = function noteScrollerAddItems({onFinish} = {}) {
   this.noteScroller && this.noteScroller.addItems({
-    lastEl: `<section style="display: none" class="lastItem"><section>`,
+    lastEl: `<section style="display: none" class="lastItem"></section>`,
     items: this.currentSong.entireNoteSequence, 
     itemIterator: scrollingNoteItemIterator.bind(this),
     onFinish: () => {
