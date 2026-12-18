@@ -103,14 +103,64 @@ describe("tuning", () => {
   });
 });
 
-// Known bugs, from the code review. Each is `test.failing`: the suite stays green now,
-// and the PR that fixes the bug changes it to a plain `test`.
-describe("known bugs", () => {
-  // PR 5: playableExtraNotes is read once at construction (tuning index 0), so E/A's
-  // F (77) leaks into every other tuning.
-  test.failing("D/G range does not include the E/A-only extra note", () => {
+describe("extra notes are per tuning", () => {
+  test("the E/A chanter has its squeezed high F; D/G does not", () => {
     const inst = make();
+    expect(inst.pitchRange.max).toBe(77);
     inst.setTuningKey("D/G");
     expect(inst.pitchRange.max).toBe(74);
+    expect(sorted(inst.getPlayableNotes({ pitchesOnly: true }))).not.toContain(77);
+  });
+
+  test("C/F does not get them either", () => {
+    const inst = make();
+    inst.setTuningKey("C/F");
+    expect(inst.pitchRange).toEqual({ min: 58, max: 72, total: 14 });
+  });
+
+  test("switching back to E/A restores them", () => {
+    const inst = make();
+    inst.setTuningKey("D/G");
+    inst.setTuningKey("E/A");
+    expect(inst.pitchRange.max).toBe(77);
+    expect(inst.getPeno({ pitchIndex: 77 }).note_name).toBe("F");
+  });
+
+  test("their descriptions follow the tuning", () => {
+    const inst = make();
+    inst.setTuningKey("D/G");
+    expect(inst.getPeno({ pitchIndex: 77 })).toBeUndefined();
+  });
+
+  test("a song's high F is incompatible on D/G but compatible on E/A", () => {
+    const inst = make();
+    expect(inst.getCompatiblePitches({ abcSong: fakeSong([74, 77]) }).incompatible).toEqual([]);
+    inst.setTuningKey("D/G");
+    expect(inst.getCompatiblePitches({ abcSong: fakeSong([74, 77]) }).incompatible).toEqual([77]);
+  });
+
+  test("a tuning with its own extra notes gets exactly those", () => {
+    const inst = make({
+      playableExtraNotes: { 0: { F: [77] }, 1: { Eb: [75] } },
+      playableExtraNotesOptions: { 0: { 77: { note_name: "F" } }, 1: { 75: { note_name: "Eb" } } },
+    });
+    inst.setTuningKey("D/G");
+    expect(inst.pitchRange.max).toBe(75);
+    expect(inst.getPeno({ pitchIndex: 75 }).note_name).toBe("Eb");
+    expect(inst.getPeno({ pitchIndex: 77 })).toBeUndefined();
+  });
+
+  test("constructing at a tuning uses that tuning's extra notes", () => {
+    const inst = make({ tuningKeyIndex: 1 });
+    expect(inst.tuningKey).toBe("D/G");
+    expect(inst.pitchRange.max).toBe(74);
+  });
+
+  test("the config's extra notes are not modified", () => {
+    const before = JSON.stringify(instrumentConfig.playableExtraNotes);
+    const inst = make();
+    inst.setTuningKey("D/G");
+    inst.setTuningKey("E/A");
+    expect(JSON.stringify(instrumentConfig.playableExtraNotes)).toBe(before);
   });
 });

@@ -172,3 +172,34 @@ describe("setTransposition", () => {
     expect(cb).toHaveBeenCalledWith({ isSet: true, abc: s.abc });
   });
 });
+
+describe("getDistinctNotes / getDistinctPitches", () => {
+  const withSequence = (entireNoteSequence) => {
+    const s = song(["X:1", "T:t", "K:C", "|C|"]);
+    s.entireNoteSequence = entireNoteSequence;
+    return s;
+  };
+
+  test("returns each note name once, without octave marks", () => {
+    const s = withSequence([{ noteName: "C" }, { noteName: "C" }, { noteName: "Gb" }, { noteName: "Db5" }]);
+    expect(s.getDistinctNotes()).toEqual(["C", "Gb", "Db"]);
+  });
+
+  test("skips rests and names that do not start with a letter, instead of throwing", () => {
+    const s = withSequence([{ noteName: "C" }, {}, { noteName: undefined }, { noteName: "" }, { noteName: "5" }, { noteName: "^" }]);
+    expect(() => s.getDistinctNotes()).not.toThrow();
+    expect(s.getDistinctNotes()).toEqual(["C"]);
+  });
+
+  test("returns each pitch once and drops rests", () => {
+    const s = withSequence([{ pitchIndex: 62 }, { pitchIndex: 62 }, {}, { pitchIndex: 64 }]);
+    expect(s.getDistinctPitches()).toEqual([62, 64]);
+  });
+
+  test("returns undefined before the note sequence exists", () => {
+    const s = song(["X:1", "T:t", "K:C", "|C|"]);
+    s.entireNoteSequence = undefined;
+    expect(s.getDistinctNotes()).toBeUndefined();
+    expect(s.getDistinctPitches()).toBeUndefined();
+  });
+});
