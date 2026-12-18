@@ -31,7 +31,8 @@ function Storage({namespace}) {
     }
     this.set(storage);
   };
-  this.clear = window.localStorage.clear 
+  //only this namespace: localStorage.clear() would wipe every key for the origin (and, unbound, throws)
+  this.clear = () => window.localStorage.removeItem(namespace);
 }
 
 export default Storage;

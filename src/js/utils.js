@@ -66,15 +66,17 @@ export default function({from} = {}) {
       if (!results[2]) return '';
       return decodeURIComponent(results[2].replace(/\+/g, " "));
     },
-    clickBinder: function clickBinder({el, selector, eventCb, eventName = "click"}) {
+    //repeat: keep calling eventCb(5) every 333ms while the mouse is held down (opt-in)
+    clickBinder: function clickBinder({el, selector, eventCb, eventName = "click", repeat = false}) {
       if (!el) el = dQ(selector);
       if (!el) return debugErr(`Could not get element from selector: ${selector}`);
       el.addEventListener(eventName, (e) => {
         eventCb();
       });
-      const mouseLeft = false;
+      if (!repeat) return;
       let pressHoldInterval;
       el.addEventListener("mousedown", (e) => {
+        clearInterval(pressHoldInterval);
         pressHoldInterval = setInterval(() => {
           eventCb(5);
         }, 333);
@@ -142,24 +144,28 @@ export default function({from} = {}) {
     },
     dQ,
     dQAll,
-    timeoutElOp: ({el, fn, timeout = 500, waitStart = 0} = {}) => {
-      let ic = 0;
+    //Runs fn(el) once el exists, polling up to `retries` times. `el` may be an element or a
+    //function returning one; pass a function when the element may not exist yet (an element
+    //value is fixed at call time, so retrying could never find it).
+    timeoutElOp: ({el, fn, timeout = 500, waitStart = 0, retries = 4} = {}) => {
+      let attempts = 0;
       setTimeout(() => {
         const interval = setInterval(() => {
-          if(!el && ic < 4) {
-            debug(`timeoutElOp retrying`, fn);
-            ic++;
+          const found = _.isFunction(el) ? el() : el;
+          if (found) {
+            debug("timeoutElOp:", found);
+            clearInterval(interval);
+            fn(found);
           }
-          else if (!el && ic > 4) {
+          else if (attempts < retries) {
+            debug(`timeoutElOp retrying`, fn);
+            attempts++;
+          }
+          else {
             debugErr(`Could not perform on el`, fn);
             clearInterval(interval);
           }
-          else if(el) {
-            debug("timeoutElOp:", el);
-            fn(el);
-            clearInterval(interval);
-          }
-        }, (timeout < 1000) ?  _.min(timeout, 500)  : timeout);
+        }, Math.min(timeout, 500));
       }, waitStart);
     },
     htmlToElement: function htmlToElement(html) {
