@@ -855,7 +855,7 @@ ABCPlayer.prototype.disableRepeatingSegmentsFromClientParam = function() {
 }
 
 ABCPlayer.prototype.disableDurationalMarginsFromClientParam = function() {
-  const clientParam = parseInt(this.clientParams["drs"]);
+  const clientParam = parseInt(this.clientParams["ddm"]);
   if (clientParam === 1) {
     this.isEnabled.disableDurationalMargins = true;
     this.domBinding.disableDurationalMargins.hide();
@@ -890,7 +890,7 @@ ABCPlayer.prototype.evaluateClientParams = function() {
   }
 
   clientParam = parseInt(this.clientParams["sgp"]);
-  if (clientParam === 1) {
+  if (isNumber(clientParam)) {
     toSet["instrumentOptions.isSecondGroupPlugged"] = !(clientParam === 0);
   }
 
@@ -952,10 +952,11 @@ ABCPlayer.prototype.evaluateClientParams = function() {
 
 ABCPlayer.prototype.processClientParams = function(toSet) {
   
-  if(toSet["instrumentOptions.isFirstGroupPlugged"]) {
+  //these are booleans, so test for presence: false (fgp=0, sgp=0) is a value to restore
+  if ("instrumentOptions.isFirstGroupPlugged" in toSet) {
     this.instrumentOptions.isFirstGroupPlugged = toSet["instrumentOptions.isFirstGroupPlugged"];
   }
-  if (toSet["instrumentOptions.isSecondGroupPlugged"]) {
+  if ("instrumentOptions.isSecondGroupPlugged" in toSet) {
     this.instrumentOptions.isSecondGroupPlugged = toSet["instrumentOptions.isSecondGroupPlugged"];
   }
   if (toSet["errorReloadCount"]) {
@@ -1200,30 +1201,18 @@ ABCPlayer.prototype.tempoDown = function(by = 1) {
   }
 }
 
+//Both wrap around the list of tunings. (tuningDown used to pass an out-of-range
+//index at the last tuning, which left the instrument's index and pitch range stale.)
 ABCPlayer.prototype.tuningDown = function() {
-  const { tuningKey, possibleTunings } = this.instrument;
+  const { possibleTunings } = this.instrument;
   const currentIndex = this.getCurrentTuningIndex();
-  let nextIndex;
-  if (currentIndex >= possibleTunings.length) {
-    nextIndex = 0;
-  }
-  else if (currentIndex === 0 || currentIndex) {
-    nextIndex = currentIndex + 1;
-  }
-  this._updateTuning(nextIndex, {from: currentIndex});
+  this._updateTuning((currentIndex + 1) % possibleTunings.length, {from: currentIndex});
 }
 
 ABCPlayer.prototype.tuningUp = function() {
-  const { tuningKey, possibleTunings } = this.instrument;
+  const { possibleTunings } = this.instrument;
   const currentIndex = this.getCurrentTuningIndex();
-  let nextIndex;
-  if (currentIndex <= 0) {
-    nextIndex = possibleTunings.length - 1;
-  }
-  else if (currentIndex)  {
-    nextIndex = currentIndex - 1;
-  }
-  this._updateTuning(nextIndex, {from: currentIndex});
+  this._updateTuning((currentIndex - 1 + possibleTunings.length) % possibleTunings.length, {from: currentIndex});
 }
 
 ABCPlayer.prototype.getCurrentTuningIndex = function() {
