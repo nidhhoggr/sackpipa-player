@@ -1,7 +1,8 @@
 import ABCSong from "../src/js/song";
 
 // Build a song from ABC lines; `extra` is merged into the ABCSong constructor argument.
-const song = (lines, extra = {}) => new ABCSong({ abc: lines.join("\n"), ...extra });
+const TUNINGS = ["E/A", "D/G", "C/F"];//the sackpipa's; a song gets its tunings from the instrument
+const song = (lines, extra = {}) => new ABCSong({ abc: lines.join("\n"), possibleTunings: TUNINGS, ...extra });
 const linesOf = (s) => s.abc.split("\n");
 const startingWith = (s, prefix) => linesOf(s).filter((l) => l.startsWith(prefix));
 const noRepeats = { playerInstance: { isEnabled: { disableRepeatingSegments: true } } };
@@ -201,5 +202,44 @@ describe("getDistinctNotes / getDistinctPitches", () => {
     s.entireNoteSequence = undefined;
     expect(s.getDistinctNotes()).toBeUndefined();
     expect(s.getDistinctPitches()).toBeUndefined();
+  });
+});
+
+describe("tunings come from the instrument", () => {
+  const withTuning = (n, extra) => song(["X:1", "T:t", `K:C tuning=${n}`, "|C|"], extra);
+
+  test("tuning=N indexes into the instrument's tunings", () => {
+    const s = withTuning(1, { possibleTunings: ["Solo", "Duo", "Trio"] });
+    expect([s.tuning, s._tuning, s.original.tuning]).toEqual([1, "Duo", 1]);
+  });
+
+  test("an instrument with fewer tunings ignores an index it does not have", () => {
+    const s = withTuning(1, { possibleTunings: ["Solo"] });
+    expect(s.tuning).toBe(0);
+    expect(s._tuning).toBeUndefined();
+    expect(s.original.tuning).toBe(0);
+  });
+
+  test("an instrument with more tunings accepts indexes past 2", () => {
+    const s = withTuning(4, { possibleTunings: ["a", "b", "c", "d", "e"] });
+    expect([s.tuning, s._tuning]).toEqual([4, "e"]);
+  });
+
+  test("a multi-digit index is read whole (tuning=12 used to be read as 1)", () => {
+    expect(withTuning(12).tuning).toBe(0);
+    const s = withTuning(12, { possibleTunings: Array.from({ length: 13 }, (_, i) => `t${i}`) });
+    expect(s.tuning).toBe(12);
+  });
+
+  test("uses the tunings of the player's instrument when none are given", () => {
+    const playerInstance = { instrument: { possibleTunings: ["Only"] }, isEnabled: {} };
+    const s = withTuning(0, { possibleTunings: undefined, playerInstance });
+    expect(s._tuning).toBe("Only");
+  });
+
+  test("knows no tunings, and ignores tuning=, when there is no instrument", () => {
+    const s = withTuning(1, { possibleTunings: undefined });
+    expect(s.possibleTunings).toEqual([]);
+    expect(s.tuning).toBe(0);
   });
 });

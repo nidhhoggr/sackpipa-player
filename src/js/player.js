@@ -655,6 +655,7 @@ ABCPlayer.prototype.load = function() {
     }
     
     this.instrument = new this.ioc.Instrument(this.instrumentOptions);
+    this.applyInstrument();
     this.noteScroller = new this.ioc.HPS(this.hpsOptions.wrapperName, this.hpsOptions);
     this.songs.load({playerInstance: this});
     this.setCurrentSongFromClientParam();
@@ -786,23 +787,41 @@ ABCPlayer.prototype.reloadWindow = function(appendingObject) {
   }
 }
 
+//Takes from the instrument what the player needs to know about it.
+ABCPlayer.prototype.applyInstrument = function applyInstrument() {
+  const { midiProgram } = this.instrument;
+  //otherwise the program the player was configured with stays
+  if (isNumber(midiProgram)) this.audioParams.options.program = midiProgram;
+}
+
+ABCPlayer.prototype.hasPluggableGroups = function hasPluggableGroups() {
+  return !!this.instrument?.capabilities?.pluggableGroups;
+}
+
 //`skipUpdate` and `tuning` are instructions for this call, not instrument state, so they are
 //not kept in instrumentOptions. (The tuning is applied afterwards by _updateTuning.)
 ABCPlayer.prototype.instrumentReload = function(options = {}) {
   const { skipUpdate, tuning, ...instrumentOptions } = options;
   Object.assign(this.instrumentOptions, instrumentOptions);
   this.instrument = new this.ioc.Instrument(this.instrumentOptions);
-  if (!this.instrument.isFirstGroupPlugged) {
-    this.domBinding.firstGroup.classList.remove("plugged");
-  } 
-  else {
-    updateClasses(this.domBinding, "firstGroup", ["plugged"]);
-  }
-  if (!this.instrument.isSecondGroupPlugged) {
-    this.domBinding.secondGroup.classList.remove("plugged");
+  this.applyInstrument();
+  if (!this.hasPluggableGroups()) {
+    this.domBinding.firstGroup.hide();
+    this.domBinding.secondGroup.hide();
   }
   else {
-    updateClasses(this.domBinding, "secondGroup", ["plugged"]);
+    if (!this.instrument.isFirstGroupPlugged) {
+      this.domBinding.firstGroup.classList.remove("plugged");
+    } 
+    else {
+      updateClasses(this.domBinding, "firstGroup", ["plugged"]);
+    }
+    if (!this.instrument.isSecondGroupPlugged) {
+      this.domBinding.secondGroup.classList.remove("plugged");
+    }
+    else {
+      updateClasses(this.domBinding, "secondGroup", ["plugged"]);
+    }
   }
   if (skipUpdate) return;
   this._updateTuning();
@@ -902,12 +921,12 @@ ABCPlayer.prototype.evaluateClientParams = function() {
   }
 
   clientParam = parseInt(this.clientParams["fgp"]);
-  if (isNumber(clientParam)) {
+  if (isNumber(clientParam) && this.hasPluggableGroups()) {
     toSet["instrumentOptions.isFirstGroupPlugged"] = !(clientParam === 0);
   }
 
   clientParam = parseInt(this.clientParams["sgp"]);
-  if (isNumber(clientParam)) {
+  if (isNumber(clientParam) && this.hasPluggableGroups()) {
     toSet["instrumentOptions.isSecondGroupPlugged"] = !(clientParam === 0);
   }
 
@@ -1034,7 +1053,7 @@ ABCPlayer.prototype.setNoteDiagram = function({pitchIndex, currentNote}) {
     currentNote = this.abcjs.synth.pitchToNoteName[pitchIndex];
   }
   const tuningKey = this.instrument.getTuningKeyAbbr();
-  if (!this.instrument.isPitchInRange({pitchIndex})) {
+  if (!this.instrument.isPlayable({pitchIndex})) {
     this.domBinding.noteDiagram.innerHTML = `<div class="playable_tuning-${tuningKey} unplayable-note"><h1>${currentNote}</h1></div>`;
   }
   else if (_.get(this.currentSong, "compatibility.compatiblePitches.incompatible")?.includes?.(pitchIndex)) {
@@ -1066,7 +1085,7 @@ ABCPlayer.prototype.setCurrentSongNoteSequence = function({visualObj, onFinish})
         let i;
         for (i in line.midiPitches) {
           const {pitch} = line.midiPitches[i];
-          if (this.instrument.isPitchInRange({pitchIndex: pitch})) {
+          if (this.instrument.isPlayable({pitchIndex: pitch})) {
             mpi = i;
             break;
           }
@@ -1251,7 +1270,11 @@ ABCPlayer.prototype._updateTuning = function updateTuning(tuningKeyIndex = 0, {f
     },
     onSuccess: () => {
       debug(`Updated the tuning to ${tuningKeyIndex}`);
-      if ((tuningKeyIndex % possibleTunings.length) === 0) {
+      if (!this.hasPluggableGroups()) {
+        this.domBinding.firstGroup.hide();
+        this.domBinding.secondGroup.hide();
+      }
+      else if ((tuningKeyIndex % possibleTunings.length) === 0) {
         this.domBinding.secondGroup.hide();
 
         //@TODO get plugged holes working
@@ -1299,12 +1322,14 @@ ABCPlayer.prototype.unsetUrlTuning = function() {
 }
 
 ABCPlayer.prototype.firstGroup = function() {
+  if (!this.hasPluggableGroups()) return;
   this.instrumentReload({
     isFirstGroupPlugged: !this.instrument.isFirstGroupPlugged
   });
 }
 
 ABCPlayer.prototype.secondGroup = function() {
+  if (!this.hasPluggableGroups()) return;
   this.instrumentReload({
     isSecondGroupPlugged: !this.instrument.isSecondGroupPlugged
   });
@@ -1690,7 +1715,7 @@ function scrollingNoteItemIterator({section, item}) {
   if (!pitchIndex) return;
   const dur = _.ceil(duration * 100);
   const durr = _.ceil(duration, 4);
-  if(!this.instrument.isPitchInRange({pitchIndex})) {
+  if(!this.instrument.isPlayable({pitchIndex})) {
     section.classList.add(`unplayable_note`);
     section.classList.add(`exceeds_pitch_range`);
     section.classList.add(`exceeded-pitch-${pitchIndex}`);

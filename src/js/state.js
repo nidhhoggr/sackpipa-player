@@ -33,6 +33,7 @@ StateManagement.prototype.onAssessState = function onAssessState({playerInstance
     enableScrolling,
     isScrollingEnabled,
     instrumentOptions,
+    instrument,
     errorReloadCount,
     isEnabled,
     storage
@@ -75,8 +76,10 @@ StateManagement.prototype.onAssessState = function onAssessState({playerInstance
 
     stateArray.push(["drs", isEnabled?.disableRepeatingSegments ? 1 : 0]);
     stateArray.push(["ddm", isEnabled?.disableDurationalMargins ? 1 : 0]);
-    stateArray.push(["fgp",instrumentOptions?.isFirstGroupPlugged ? 1 : 0]);
-    stateArray.push(["sgp",instrumentOptions?.isSecondGroupPlugged ? 1 : 0]);
+    if (instrument?.capabilities?.pluggableGroups) {
+      stateArray.push(["fgp",instrumentOptions?.isFirstGroupPlugged ? 1 : 0]);
+      stateArray.push(["sgp",instrumentOptions?.isSecondGroupPlugged ? 1 : 0]);
+    }
     if (isPositiveNumber(errorReloadCount)) {
       const errReload = parseInt(errorReloadCount);
       if (errReload < config.errorReloadLimit) {

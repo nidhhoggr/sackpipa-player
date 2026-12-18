@@ -13,6 +13,8 @@ function Instrument({
   isFirstGroupPlugged = true,
   isSecondGroupPlugged = true,
   pitchToNoteName,//utility function to do what it says
+  midiProgram,//the General MIDI program (sound) the player plays this instrument with
+  capabilities = {},//what the instrument can do, so the player offers only that (see below)
 }) {
   this.dronesSynth = dronesSynth;
   this.possibleTunings = possibleTunings;
@@ -27,6 +29,12 @@ function Instrument({
   this.tuningKeyIndex = tuningKeyIndex;
   this.tuningKey = this.possibleTunings[tuningKeyIndex];
   this.pitchToNoteName = pitchToNoteName;
+  this.midiProgram = midiProgram;
+  //pluggableGroups: the chanter's holes can be plugged in two groups (fgp / sgp, and their buttons)
+  this.capabilities = {
+    pluggableGroups: true,
+    ...capabilities,
+  };
   this.loadExtraNotes();
   this.setPitchRange();
 }
@@ -267,6 +275,12 @@ Instrument.prototype.setPitchRange = function setPitchRange() {
     max: maxPlayableNote,
     total: maxPlayableNote - minPlayableNote
   }
+}
+
+//Whether the instrument can play this pitch. The player asks this, not isPitchInRange, so an
+//instrument whose playable pitches are not one continuous range can answer for itself.
+Instrument.prototype.isPlayable = function isPlayable({pitchIndex}) {
+  return this.isPitchInRange({pitchIndex});
 }
 
 Instrument.prototype.isPitchInRange = function isPitchInRange({pitchIndex}) {

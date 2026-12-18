@@ -258,3 +258,11 @@ describe("isRuntimeSong", () => {
     expect(songs.isRuntimeSong({ filename: "other" })).toBe(false);
   });
 });
+
+describe("loadSong", () => {
+  test("gives the song the tunings of the player's instrument", () => {
+    const { songs, player } = make();
+    player.instrument = { possibleTunings: ["Solo", "Duo"] };
+    expect(songs.loadSong({ songIndex: 0 }).possibleTunings).toEqual(["Solo", "Duo"]);
+  });
+});

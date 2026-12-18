@@ -53,7 +53,8 @@ ABCSongs.prototype.loadSong = function({songIndex}) {
   else if (this.abcSongs[songIndex]) {
     song = new this.ABCSong({
       abc: this.abcSongs[songIndex], 
-      playerInstance: this.playerInstance
+      playerInstance: this.playerInstance,
+      possibleTunings: this.playerInstance?.instrument?.possibleTunings,
     });
     if (song) {
       this.loaded[songIndex] = song;

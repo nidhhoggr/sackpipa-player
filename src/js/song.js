@@ -1,5 +1,4 @@
 import _ from 'lodash';
-import { possibleTunings } from "./instrument";
 import utils from "./utils";
 const {
   debug,
@@ -21,6 +20,8 @@ function ABCSong(song) {
   this.allNotes = [];
   this.entireNoteSequence = [];
   this.playerInstance = song.playerInstance;
+  //the tunings of the instrument the song is for: what a `tuning=N` in the K: line indexes into
+  this.possibleTunings = song.possibleTunings ?? song.playerInstance?.instrument?.possibleTunings ?? [];
   this.original = {
     tempo: this.tempo,
     transposition: this.transposition,
@@ -143,12 +144,13 @@ ABCSong.prototype.load = function() {
           this.original.sgp ??= sgp;
         }
 
-        matched = line.match(/tuning=(0|1|2)/);//@TODO make dynamic to match any tuning key
+        matched = line.match(/tuning=(\d+)/);
         let tuning = 0;
-        if (matched?.[1]) {
+        //an index the instrument has no tuning for is ignored
+        if (matched?.[1] && parseInt(matched[1]) < this.possibleTunings.length) {
           tuning = parseInt(matched[1]);
           this.tuning = tuning;
-          this._tuning = possibleTunings[tuning];
+          this._tuning = this.possibleTunings[tuning];
           this.original.tuning = tuning;
         }
 
