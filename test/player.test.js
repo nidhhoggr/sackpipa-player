@@ -1,5 +1,5 @@
 import makePlayer from "./support/makePlayer";
-import Instrument from "../src/js/instrument";
+import Instrument from "../src/js/instruments/sackpipa";
 import FakeInstrument from "./support/fakeInstrument";
 import { instrument as instrumentConfig } from "../src/js/config/base";
 
