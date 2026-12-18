@@ -1,5 +1,6 @@
 import _ from "lodash";
 import utils from "../utils";
+
 const { isNumber } = utils({from: "instrument"});
 
 //The interface the player and songs use to talk to an instrument, and the behavior every
@@ -24,14 +25,14 @@ const { isNumber } = utils({from: "instrument"});
 export default class Instrument {
   constructor({
     possibleTunings,
-    tuningKeyIndex = 0,//the index of the tuning, E/A, D/G, ...
-    dronesSynth,//an instance of CreateSynth that plays the drone
-    playableExtraNotes = {},//notes the instrument can play beyond its tuning, by tuning index
-    playableExtraNotesOptions = {},//descriptions of how to play them, by tuning index
-    dronesEnabled = [],//an array of notes for the drones enabled, uses ABC for pitches
-    pitchToNoteName,//utility function to do what it says
-    midiProgram,//the General MIDI program (sound) the player plays this instrument with
-    capabilities = {},//what the instrument can do, so the player offers only that
+    tuningKeyIndex = 0, //the index of the tuning, E/A, D/G, ...
+    dronesSynth, //an instance of CreateSynth that plays the drone
+    playableExtraNotes = {}, //notes the instrument can play beyond its tuning, by tuning index
+    playableExtraNotesOptions = {}, //descriptions of how to play them, by tuning index
+    dronesEnabled = [], //an array of notes for the drones enabled, uses ABC for pitches
+    pitchToNoteName, //utility function to do what it says
+    midiProgram, //the General MIDI program (sound) the player plays this instrument with
+    capabilities = {}, //what the instrument can do, so the player offers only that
   } = {}) {
     if (!_.isArray(possibleTunings) || possibleTunings.length === 0) {
       throw new Error("An instrument needs at least one tuning");
@@ -72,7 +73,7 @@ export default class Instrument {
   }
 
   getTuningKeyAbbr() {
-    return _.replace(_.lowerCase(this.tuningKey)," ","");
+    return _.replace(_.lowerCase(this.tuningKey), " ", "");
   }
 
   getLowestPlayablePitch() {
@@ -93,7 +94,7 @@ export default class Instrument {
         notes = [
           ..._.keys(notes),
           ..._.keys(this.playableExtraNotes),
-        ]
+        ];
       }
       else if (pitchesOnly) {
         notes = _.uniq([
@@ -102,30 +103,26 @@ export default class Instrument {
         ]);
       }
     }
-    else {
-      if (notesOnly) {
-        notes = _.keys(notes)
+    else if (notesOnly) {
+        notes = _.keys(notes);
       }
       else if (pitchesOnly) {
         notes = _.uniq(_.flatten(_.values(notes)));
       }
-    }
 
     return notes;
   }
 
   //@TODO this need  to use pitch comparison, note string comparison by note name
   getCompatibleNotes({abcSong}) {
-    const mapToNoteNames = (arr) => {
-      return arr.map((a) => this.pitchToNoteName[a]);
-    }
+    const mapToNoteNames = (arr) => arr.map((a) => this.pitchToNoteName[a]);
     const {compatible, _incompatible, incompatible, unplayable} = this.getCompatiblePitches({abcSong});
     return {
-      compatible: mapToNoteNames(compatible),//notes in the song playable on the chnater
-      _incompatible: mapToNoteNames(_incompatible),//notes only in the song OR the playlist
+      compatible: mapToNoteNames(compatible), //notes in the song playable on the chnater
+      _incompatible: mapToNoteNames(_incompatible), //notes only in the song OR the playlist
       incompatible: mapToNoteNames(incompatible),
       unplayable: mapToNoteNames(unplayable)
-    }
+    };
   }
 
   //@TODO this need  to use pitch comparison, note string comparison by note name
@@ -133,19 +130,19 @@ export default class Instrument {
     const playableSong = abcSong.getDistinctPitches();
     const playableTuning = this.getPlayableNotes({"pitchesOnly": true});
     const compatible = _.intersection(playableSong, playableTuning);
-    const _incompatible = _.xor(playableSong, playableTuning)
+    const _incompatible = _.xor(playableSong, playableTuning);
     return {
-      compatible,//notes in the song playable on the chnater
-      _incompatible,//notes only in the song OR the playlist
+      compatible, //notes in the song playable on the chnater
+      _incompatible, //notes only in the song OR the playlist
       incompatible: _.difference(playableSong, playableTuning),
-      unplayable: _.difference(playableTuning, playableSong),//these are notes that exist in the tuning but not the song
-    }
+      unplayable: _.difference(playableTuning, playableSong), //these are notes that exist in the tuning but not the song
+    };
   }
 
   setTuningKey(tuningKey = null) {
     //no key means the default tuning; update the index and range with it
     if (!tuningKey) tuningKey = this.possibleTunings[0];
-    if(this.possibleTunings.includes(tuningKey)) {
+    if (this.possibleTunings.includes(tuningKey)) {
       this.tuningKey = tuningKey;
       this.tuningKeyIndex = _.indexOf(this.possibleTunings, tuningKey);
       this.loadExtraNotes();
@@ -155,7 +152,7 @@ export default class Instrument {
 
   getTuningKeyByIndex(tuningKeyIndex) {
     if (!isNumber(tuningKeyIndex)) throw new Error(`${tuningKeyIndex} is not numeric`);
-    tuningKeyIndex = tuningKeyIndex % this.possibleTunings.length;
+    tuningKeyIndex %= this.possibleTunings.length;
     return this.possibleTunings[tuningKeyIndex];
   }
 
@@ -171,7 +168,7 @@ export default class Instrument {
       min: minPlayableNote,
       max: maxPlayableNote,
       total: maxPlayableNote - minPlayableNote
-    }
+    };
   }
 
   //Whether the instrument can play this pitch. The player asks this, not isPitchInRange, so an

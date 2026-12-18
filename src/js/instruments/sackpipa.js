@@ -1,12 +1,12 @@
 import _ from 'lodash';
 import Instrument from "./base";
 
-export const possibleTunings = ["E/A","D/G","C/F"];
+export const possibleTunings = ["E/A", "D/G", "C/F"];
 
 //The säckpipa: a chanter in one of three tunings, whose holes can be plugged in two groups.
 export default class Sackpipa extends Instrument {
   constructor({
-    canPlayUnpluggedGroupsIndividually = false,//an advanced technique that we disable by default
+    canPlayUnpluggedGroupsIndividually = false, //an advanced technique that we disable by default
     isFirstGroupPlugged = true,
     isSecondGroupPlugged = true,
     capabilities = {},
@@ -29,8 +29,8 @@ export default class Sackpipa extends Instrument {
 
   getTuningKeyAbbr() {
     switch (this.tuningKey) {
-      case "E/A": 
-      case "D/G": 
+      case "E/A":
+      case "D/G":
       case "C/F":
         return super.getTuningKeyAbbr();
       default:
@@ -43,14 +43,14 @@ export default class Sackpipa extends Instrument {
     let notes = {};
     switch (tuningKey) {
       case "E/A": {
-              // D    E    ^F    G    ^G    A    B    C'   ^C' 
+              // D    E    ^F    G    ^G    A    B    C'   ^C'
               // D'   E'
         notes = {
-          "D": [62,74],
-          "E": [64,76],
+          "D": [62, 74],
+          "E": [64, 76],
           "Gb": 66,
-          "G": 67, 
-          "Ab": 68, 
+          "G": 67,
+          "Ab": 68,
           "A": 69,
           "B": 71,
           "C": 72,
@@ -71,7 +71,7 @@ export default class Sackpipa extends Instrument {
         break;
       }
       case "D/G": {
-        //      C      D   E    F    ^F    G    A    _B    =B 
+        //      C      D   E    F    ^F    G    A    _B    =B
         //      C' ^C' D'
         notes = {
           "C": [60, 72],
@@ -110,7 +110,7 @@ export default class Sackpipa extends Instrument {
           "Bb": [58, 70],
           "C": [60, 72],
           "D": 62,
-          "Eb": 63, 
+          "Eb": 63,
           "E": 64,
           "F": 65,
           "G": 67,
@@ -123,9 +123,9 @@ export default class Sackpipa extends Instrument {
         // C/F Chromaticism reached with the addition of B (59), Db (61), Gb (66)
         // Bb, [B], C, [Db], D, Eb, E, F, [Gb], G, Ab, A, Bb, B, C
         // 58  59   60 61    62 63  64 65 66    67 68  69 70  71 72
-        //      _B    C    D    _E   =E    F    G    _A    =A 
+        //      _B    C    D    _E   =E    F    G    _A    =A
         //      _B =B C'
-        //        
+        //
         //notes = ["Bb", "C", "D", "Eb", "E", "F", "G", "Ab", "A", "B"];
         /*
         if (this.isFirstGroupPlugged) {

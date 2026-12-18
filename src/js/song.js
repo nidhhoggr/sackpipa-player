@@ -1,5 +1,6 @@
 import _ from 'lodash';
 import utils from "./utils";
+
 const {
   debug,
   debugErr,
@@ -9,7 +10,7 @@ function ABCSong(song) {
   //prevent reloading twice
   if (song instanceof ABCSong) {
     debug(`preventing ${song.abc} from loading twice`);
-    return song
+    return song;
   }
   if (!song) throw new Error("Song object is required ");
   this.name = song.name;
@@ -64,16 +65,14 @@ function getInfoFieldMapping({key} = {}) {
   if (key) {
     return mapping[key];
   }
-  else {
+
     return mapping;
-  }
 }
 
-
-function swap(json){
+function swap(json) {
   var ret = {};
   var field;
-  for(var key in json){
+  for (var key in json) {
     field = json[key];
     field = field.replace(/\s/g, '_');
     field = field.toLowerCase();
@@ -90,16 +89,17 @@ ABCSong.prototype.lineIterator = function(perform) {
       isLastLine: (key == newLineDelimited.length - 1)
     });
   });
-}
+};
 
 ABCSong.prototype.load = function() {
-  let _tmpAbc = [];
+  const _tmpAbc = [];
   let abcWasModified = false;
-  this.lineIterator( (line, {key, isLastLine}) => {
+  this.lineIterator((line, {key, isLastLine}) => {
     const infoFieldKey = line.isInfoField();
-    let matched = false, lineWasModified = false;
+    let matched = false,
+lineWasModified = false;
     switch (infoFieldKey) {
-      case "Media": 
+      case "Media":
         this.media ??= line.substring(2);
         break;
       case "Tune Title":
@@ -115,23 +115,23 @@ ABCSong.prototype.load = function() {
         if (this.transposition) break;
         //note, this is not to be confused with the native directive
         //for transposition which is spelled "transpose=[integer]"
-        //this allows leveraging of both simultaneously or one or 
+        //this allows leveraging of both simultaneously or one or
         //the other exclusively. trust that you will need to experiment
         //with all different permutations depending on the song and
         //its musical composition
         matched = line.match(/transposition=(-?\d+)/);
         let transposition = 0;
         if (matched?.[1]) {
-          transposition = parseInt(matched[1]);
-          this.transposition = transposition
+          transposition = parseInt(matched[1], 10);
+          this.transposition = transposition;
           //the constructor seeds this with 0, so ??= would never assign it
           this.original.transposition = transposition;
         }
-        
+
         matched = line.match(/fgp=(0|1)/);
         let fgp = 0;
         if (matched?.[1]) {
-          fgp = parseInt(matched[1]);
+          fgp = parseInt(matched[1], 10);
           this.fgp = fgp;
           this.original.fgp ??= fgp;
         }
@@ -139,7 +139,7 @@ ABCSong.prototype.load = function() {
         matched = line.match(/sgp=(0|1)/);
         let sgp = 0;
         if (matched?.[1]) {
-          sgp = parseInt(matched[1]);
+          sgp = parseInt(matched[1], 10);
           this.sgp = sgp;
           this.original.sgp ??= sgp;
         }
@@ -147,8 +147,8 @@ ABCSong.prototype.load = function() {
         matched = line.match(/tuning=(\d+)/);
         let tuning = 0;
         //an index the instrument has no tuning for is ignored
-        if (matched?.[1] && parseInt(matched[1]) < this.possibleTunings.length) {
-          tuning = parseInt(matched[1]);
+        if (matched?.[1] && parseInt(matched[1], 10) < this.possibleTunings.length) {
+          tuning = parseInt(matched[1], 10);
           this.tuning = tuning;
           this._tuning = this.possibleTunings[tuning];
           this.original.tuning = tuning;
@@ -159,22 +159,22 @@ ABCSong.prototype.load = function() {
         //we already set the custom tempo for this song
         if (this.hasCustomTempo) break;
         //this is not to be confused with the native directive
-        //for tempo which uses meters and allows arbitrary comments 
+        //for tempo which uses meters and allows arbitrary comments
         //wrapped in double-qoutes which we utilize for parsing
         //the BPM we desire.
         matched = line.match(/"BPM=(\d+)/);
-        let tempo = this.tempo;
+        let {tempo} = this;
         if (matched?.[1]) {
           this.hasCustomTempo = true;
-          tempo = parseInt(matched[1]);
+          tempo = parseInt(matched[1], 10);
           this.tempo = tempo;
           this.original.tempo = tempo;
         }
         break;
     }
-    
-    if(!infoFieldKey) {
-      if(this.playerInstance?.isEnabled.disableRepeatingSegments) {
+
+    if (!infoFieldKey) {
+      if (this.playerInstance?.isEnabled.disableRepeatingSegments) {
         if (line.includes("|:")) {
           _tmpAbc[key] = line = line.replace("|:", "|");
           lineWasModified = true;
@@ -196,29 +196,29 @@ ABCSong.prototype.load = function() {
       this.abc = _tmpAbc.join("\n");
     }
   });
-}
+};
 
 String.prototype.isCharsetHeader = function() {
   return this.toString().includes("abc-charset");
-}
+};
 
 String.prototype.isInfoField = function() {
   const infoFieldPrefix = this.toString().substr(0, 2);
   const fieldMapping = getInfoFieldMapping();
   return ((infoFieldPrefix && infoFieldPrefix[1] == ":") && fieldMapping[infoFieldPrefix[0]]);
-}
+};
 
 String.prototype.containsPrefix = function(prefix) {
   return this.toString().indexOf(`${prefix}:`) == 0;
-}
+};
 
 String.prototype.withoutPrefix = function(prefix) {
   return this.toString().replace(`${prefix}:`, "");
-}
+};
 
 String.prototype.isEmpty = function() {
   return _.isEmpty(_.trim(this.toString()));
-}
+};
 
 ABCSong.prototype.insertInformationField = function({line}) {
   if (!line.isInfoField()) {
@@ -252,7 +252,7 @@ ABCSong.prototype.insertInformationField = function({line}) {
     ...songLines
   ].join("\n");
   return this.abc.includes(line);
-}
+};
 
 /*
    noteName,
@@ -271,42 +271,41 @@ ABCSong.prototype.getDistinctNotes = function() {
     //a name that does not start with letters has no note to report
     return noteName.match(/^[A-Za-z]+/)?.[0];
   })), _.isUndefined);
-}
+};
 
 //@TODO MEmoize as an instance of currentSong
 ABCSong.prototype.getDistinctPitches = function() {
   if (!this.entireNoteSequence) return;
   return _.reject(_.uniq(this.entireNoteSequence.map(({pitchIndex}) => {
     if (!pitchIndex) return;
-    return pitchIndex
+    return pitchIndex;
   })), _.isUndefined);
-}
+};
 
 ABCSong.prototype.getInformationByFieldName = function({fieldName, flatten = true}) {
   const fieldKey = this.options.infoFieldKeyMapping[fieldName];
   const found = [];
   this.lineIterator((line, {isLastLine}) => {
-    if (line.containsPrefix(fieldKey)){
+    if (line.containsPrefix(fieldKey)) {
       found.push(line.withoutPrefix(fieldKey));
     }
     else if (isLastLine) {
-      
+
     }
   });
   if (flatten) {
     return found.join(" ");
   }
-  else {
+
     return found;
-  }
-}
+};
 
 ABCSong.prototype.setTempo = function(tempo) {
   this.tempo = tempo;
-  const fieldKey = this.options.infoFieldKeyMapping["tempo"];
+  const fieldKey = this.options.infoFieldKeyMapping.tempo;
   let tempoFound = false;
   this.lineIterator((line, {isLastLine}) => {
-    if (line.containsPrefix(fieldKey)){
+    if (line.containsPrefix(fieldKey)) {
       debug(`Replacing existing tempo ${line}`);
       this.abc = this.abc.replace(line, `${fieldKey}: ${tempo}`);
       tempoFound = true;
@@ -317,10 +316,10 @@ ABCSong.prototype.setTempo = function(tempo) {
       debug({inserted});
     }
   });
-}
+};
 
 ABCSong.prototype.setTransposition = function(semitones, cb) {
-  const fieldKey = this.options.infoFieldKeyMapping["key"];
+  const fieldKey = this.options.infoFieldKeyMapping.key;
   const stringReplacement = `transpose=${semitones}`;
   const existing = /transpose=-?\d*/;//anywhere in the line, not only at the end
   let isSet = false;
@@ -329,7 +328,7 @@ ABCSong.prototype.setTransposition = function(semitones, cb) {
   this.abc = this.abc.split("\n").map((line) => {
     if (!line.containsPrefix(fieldKey)) return line;
     isSet = true;
-    if (existing.test(line)) {//transposition already exists
+    if (existing.test(line)) { //transposition already exists
       debug(`Replacing existing transposition ${line}`);
       return line.replace(existing, stringReplacement);
     }
@@ -342,7 +341,6 @@ ABCSong.prototype.setTransposition = function(semitones, cb) {
     isSet = this.insertInformationField({line: `${fieldKey}: ${stringReplacement}`});
   }
   cb?.({isSet, abc: this.abc});
-}
-
+};
 
 export default ABCSong;
