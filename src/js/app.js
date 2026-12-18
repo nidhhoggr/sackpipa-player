@@ -8,7 +8,7 @@ import "../scss/vanilla-js-dropdown.css";
 import ABCSongs from "./songs";
 import ABCSong from "./song";
 import ABCPlayer from "./player";
-import Instrument from "./instrument";
+import Instrument from "./instruments/sackpipa";
 import Storage from "./storage";
 import config from "config";
 import HPS from "./hps";
