@@ -266,8 +266,8 @@ ABCSong.prototype.getDistinctNotes = function() {
   if (!this.entireNoteSequence) return;
   return _.reject(_.uniq(this.entireNoteSequence.map(({noteName}) => {
     if (!noteName) return;
-    const strippedPitchNote = noteName.match(/^[A-Za-z]+/);
-    return strippedPitchNote[0];
+    //a name that does not start with letters has no note to report
+    return noteName.match(/^[A-Za-z]+/)?.[0];
   })), _.isUndefined);
 }
 

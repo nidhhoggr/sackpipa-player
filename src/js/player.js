@@ -45,8 +45,9 @@ function ABCPlayer({
   this.songSelector = null;
 
   this.playerOptions = options.player;
-  this.instrumentOptions = options.instrument;
-  this.instrumentOptions.pitchToNoteName = abcjs.synth.pitchToNoteName;
+  //our own copy: the plug groups etc. change as the player is used, and that must not write
+  //back into the shared config
+  this.instrumentOptions = {...options.instrument, pitchToNoteName: abcjs.synth.pitchToNoteName};
   this.hpsOptions = options.hps;
   this.hpsOptions.disableScrolling = this.disableScrolling.bind(this);
 
@@ -785,9 +786,11 @@ ABCPlayer.prototype.reloadWindow = function(appendingObject) {
   }
 }
 
+//`skipUpdate` and `tuning` are instructions for this call, not instrument state, so they are
+//not kept in instrumentOptions. (The tuning is applied afterwards by _updateTuning.)
 ABCPlayer.prototype.instrumentReload = function(options = {}) {
-  this.instrumentOptions = _.merge(this.instrumentOptions,options);
-  const { isFirstGroupPlugged, isSecondGroupPlugged } = this.instrumentOptions;
+  const { skipUpdate, tuning, ...instrumentOptions } = options;
+  Object.assign(this.instrumentOptions, instrumentOptions);
   this.instrument = new this.ioc.Instrument(this.instrumentOptions);
   if (!this.instrument.isFirstGroupPlugged) {
     this.domBinding.firstGroup.classList.remove("plugged");
@@ -801,7 +804,7 @@ ABCPlayer.prototype.instrumentReload = function(options = {}) {
   else {
     updateClasses(this.domBinding, "secondGroup", ["plugged"]);
   }
-  if (options.skipUpdate) return;
+  if (skipUpdate) return;
   this._updateTuning();
   this.updateState();
 }

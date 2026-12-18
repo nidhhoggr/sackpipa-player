@@ -16,8 +16,10 @@ function Instrument({
 }) {
   this.dronesSynth = dronesSynth;
   this.possibleTunings = possibleTunings;
-  this.playableExtraNotes = playableExtraNotes[tuningKeyIndex];
-  this.playableExtraNotesOptions = playableExtraNotesOptions[tuningKeyIndex];
+  //both are keyed by tuning index; the ones for the current tuning are in
+  //playableExtraNotes / playableExtraNotesOptions (see loadExtraNotes)
+  this.playableExtraNotesByTuning = playableExtraNotes;
+  this.playableExtraNotesOptionsByTuning = playableExtraNotesOptions;
   this.dronesEnabled = dronesEnabled;
   this.canPlayUnpluggedGroupsIndividually = canPlayUnpluggedGroupsIndividually;
   this.isFirstGroupPlugged = isFirstGroupPlugged;
@@ -25,10 +27,18 @@ function Instrument({
   this.tuningKeyIndex = tuningKeyIndex;
   this.tuningKey = this.possibleTunings[tuningKeyIndex];
   this.pitchToNoteName = pitchToNoteName;
+  this.loadExtraNotes();
   this.setPitchRange();
 }
 
 export default Instrument;
+
+//The extra notes an instrument can play depend on the tuning (the E/A chanter's squeezed high F
+//is not available on D/G or C/F), so switching tunings has to switch them too.
+Instrument.prototype.loadExtraNotes = function loadExtraNotes() {
+  this.playableExtraNotes = this.playableExtraNotesByTuning[this.tuningKeyIndex];
+  this.playableExtraNotesOptions = this.playableExtraNotesOptionsByTuning[this.tuningKeyIndex];
+}
 
 Instrument.prototype.getTuningKeyAbbr = function getTuningKeyAbbr() {
   switch (this.tuningKey) {
@@ -233,6 +243,7 @@ Instrument.prototype.setTuningKey = function setTuningKey(tuningKey = null) {
   if(this.possibleTunings.includes(tuningKey)) {
     this.tuningKey = tuningKey;
     this.tuningKeyIndex = _.indexOf(this.possibleTunings, tuningKey);
+    this.loadExtraNotes();
     this.setPitchRange();
   }
 }

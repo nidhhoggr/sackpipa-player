@@ -1,4 +1,6 @@
 import makePlayer from "./support/makePlayer";
+import Instrument from "../src/js/instrument";
+import { instrument as instrumentConfig } from "../src/js/config/base";
 
 // _updateTuning does the real work (re-renders the tune); stand in for it with what matters
 // here: it switches the instrument to the tuning at that index.
@@ -319,5 +321,62 @@ describe("abc clickListener", () => {
       expect(player.noteScrollerItemOnClick).not.toHaveBeenCalled();
       expect(player.assessState).not.toHaveBeenCalled();
     });
+  });
+});
+
+describe("instrumentReload", () => {
+  function reloadPlayer() {
+    const player = makePlayer();
+    player.ioc.Instrument = Instrument;
+    const classList = { remove: jest.fn(), add: jest.fn() };
+    player.domBinding = { firstGroup: { classList }, secondGroup: { classList } };
+    player._updateTuning = jest.fn();
+    player.updateState = jest.fn();
+    return player;
+  }
+
+  test("builds a new instrument from the updated options", () => {
+    const player = reloadPlayer();
+    const before = player.instrument;
+    player.instrumentReload({ isFirstGroupPlugged: false });
+    expect(player.instrument).not.toBe(before);
+    expect(player.instrument.isFirstGroupPlugged).toBe(false);
+    expect(player.instrumentOptions.isFirstGroupPlugged).toBe(false);
+  });
+
+  test("does not keep skipUpdate or tuning in the instrument options", () => {
+    const player = reloadPlayer();
+    player.instrumentReload({ isSecondGroupPlugged: true, skipUpdate: true, tuning: "D/G" });
+    expect(player.instrumentOptions).not.toHaveProperty("skipUpdate");
+    expect(player.instrumentOptions).not.toHaveProperty("tuning");
+    expect(player.instrumentOptions.isSecondGroupPlugged).toBe(true);
+  });
+
+  test("skipUpdate skips the tuning and state update, otherwise they run", () => {
+    const player = reloadPlayer();
+    player.instrumentReload({ skipUpdate: true });
+    expect(player._updateTuning).not.toHaveBeenCalled();
+    expect(player.updateState).not.toHaveBeenCalled();
+    player.instrumentReload();
+    expect(player._updateTuning).toHaveBeenCalledTimes(1);
+    expect(player.updateState).toHaveBeenCalledTimes(1);
+  });
+
+  test("a later reload without skipUpdate still updates (the flag does not stick)", () => {
+    const player = reloadPlayer();
+    player.instrumentReload({ skipUpdate: true });
+    player.instrumentReload({ isFirstGroupPlugged: true });
+    expect(player._updateTuning).toHaveBeenCalledTimes(1);
+  });
+
+  test("changing the plug groups does not write into the shared config", () => {
+    const config = JSON.stringify(instrumentConfig);
+    const player = reloadPlayer();
+    player.instrumentReload({ isFirstGroupPlugged: false, isSecondGroupPlugged: true, skipUpdate: true });
+    expect(JSON.stringify(instrumentConfig)).toBe(config);
+    //and not into the options the player was built with
+    expect(player.options.instrument.isFirstGroupPlugged).toBe(true);
+    expect(player.options.instrument.isSecondGroupPlugged).toBe(false);
+    expect(player.options.instrument).not.toHaveProperty("skipUpdate");
   });
 });
