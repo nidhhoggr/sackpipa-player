@@ -1,6 +1,7 @@
 import _ from "lodash";
 import utils from "./utils";
 import { bundledTunes } from "./abc-library";
+
 const {
   debug,
   debugErr,
@@ -27,7 +28,7 @@ function ABCSongs({ioc}) {
   //must provide set and get methods
   this.storage = new ioc.Storage({namespace: "abcSongs"});
 }
-  
+
 //Brings back the songs added in earlier sessions. They are only registered here: they are
 //already in storage (so storage is not rewritten, which a failure part way through would
 //truncate), and the song selector is built once afterwards by the player.
@@ -41,18 +42,18 @@ ABCSongs.prototype.load = function load({playerInstance}) {
     debug(`Loading ${filename} from storage`);
     this.registerSong({filename, song});
   });
-}
+};
 
 export default ABCSongs;
 
 ABCSongs.prototype.loadSong = function({songIndex}) {
   let song;
-  if(this.loaded[songIndex]) {
+  if (this.loaded[songIndex]) {
     song = this.loaded[songIndex];
   }
   else if (this.abcSongs[songIndex]) {
     song = new this.ABCSong({
-      abc: this.abcSongs[songIndex], 
+      abc: this.abcSongs[songIndex],
       playerInstance: this.playerInstance,
       possibleTunings: this.playerInstance?.instrument?.possibleTunings,
     });
@@ -67,7 +68,7 @@ ABCSongs.prototype.loadSong = function({songIndex}) {
     song.tuning ??= tuning;
     return song;
   }
-}
+};
 
 //Adds a runtime song to the list and returns its index. A filename that was added before is the
 //same song, and returns the index it already has (isNew: false).
@@ -81,7 +82,7 @@ ABCSongs.prototype.registerSong = function({filename, song}) {
   this.filenameToIndexMap[filename] = index;
   this.runtimeSongs.push({filename, song});
   return {index, isNew: true};
-}
+};
 
 //Saving is best effort (a full or disabled localStorage throws): the songs still work for this session.
 ABCSongs.prototype.persist = function persist() {
@@ -91,7 +92,7 @@ ABCSongs.prototype.persist = function persist() {
   catch (err) {
     debugErr("Could not store the added songs", err);
   }
-}
+};
 
 ABCSongs.prototype.addSong = function({filename, song, changeSong}) {
   const {index, isNew} = this.registerSong({filename, song});
@@ -109,7 +110,7 @@ ABCSongs.prototype.addSong = function({filename, song, changeSong}) {
     index,
     loaded
   };
-}
+};
 
 //Replaces the text of a runtime song. Anything else (a bundled song) cannot be changed, so
 //the edit is added as a new song.
@@ -143,42 +144,42 @@ ABCSongs.prototype.editSong = function({songIndex, song, changeSong}) {
     index: songIndex,
     loaded: this.loadSong({songIndex})
   };
-}
-
+};
 
 ABCSongs.prototype.getFromRuntime = function loadFromRuntime({songIndex}) {
   const filename = this.abcFiles[songIndex];
   if (filename) {
-    const filtered = _.filter( this.runtimeSongs, (s) => s.filename === filename);
-    if ( filtered?.length === 1) {
+    const filtered = _.filter(this.runtimeSongs, (s) => s.filename === filename);
+    if (filtered?.length === 1) {
       return filtered[0];
     }
   }
-}
+};
 
 ABCSongs.prototype.isRuntimeSong = function({songIndex, filename}) {
   if (isNumber(songIndex)) {
     filename = this.abcFiles[songIndex];
   }
-  const filtered = _.filter( this.runtimeSongs, (s) => s.filename === filename);
+  const filtered = _.filter(this.runtimeSongs, (s) => s.filename === filename);
   return filtered?.length === 1;
-}
+};
 
 ABCSongs.prototype.getCount = function() {
   return this.abcFiles.length;
-}
+};
 
 ABCSongs.prototype.clearPlayerDropdown = function({playerInstance, onFinish}) {
   const selector = playerInstance.domBinding.currentSong;
-  var length = selector.options.length;
-  for (let i = length-1; i >= 0; i--) {
+  var {length} = selector.options;
+  for (let i = length - 1; i >= 0; i--) {
       selector.options[i] = null;
   }
   onFinish?.({selector});
-}
+};
 
 ABCSongs.prototype.loadPlayerDropdown = function({playerInstance, onFinish}) {
-  this.clearPlayerDropdown({playerInstance, onFinish: ({selector}) => {
+  this.clearPlayerDropdown({playerInstance,
+onFinish: ({selector}) => {
     let title;
     for (var i in this.abcSongs) {
       title = getInfoField(this.abcSongs[i], "T");
@@ -189,4 +190,4 @@ ABCSongs.prototype.loadPlayerDropdown = function({playerInstance, onFinish}) {
     }
     onFinish?.();
   }});
-}
+};

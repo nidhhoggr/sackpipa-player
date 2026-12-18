@@ -1,6 +1,7 @@
 import _ from "lodash";
 import config from "config";
 import utils from "./utils";
+
 const {
   debug,
   debugErr,
@@ -14,7 +15,7 @@ function Storage({namespace}) {
       try {
         parsed = JSON.parse(storage);
       }
-      catch(err) {
+      catch (err) {
         return storage;
       }
       return parsed;
@@ -26,7 +27,7 @@ function Storage({namespace}) {
     if (obj) {
       Object.assign(storage, obj);
     }
-    else if(key) {
+    else if (key) {
       storage[key] = val;
     }
     this.set(storage);
