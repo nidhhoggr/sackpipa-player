@@ -1,5 +1,6 @@
 import makePlayer from "./support/makePlayer";
 import Instrument from "../src/js/instrument";
+import FakeInstrument from "./support/fakeInstrument";
 import { instrument as instrumentConfig } from "../src/js/config/base";
 
 // _updateTuning does the real work (re-renders the tune); stand in for it with what matters
@@ -378,5 +379,102 @@ describe("instrumentReload", () => {
     expect(player.options.instrument.isFirstGroupPlugged).toBe(true);
     expect(player.options.instrument.isSecondGroupPlugged).toBe(false);
     expect(player.options.instrument).not.toHaveProperty("skipUpdate");
+  });
+});
+
+// The player works from what the instrument says about itself, so these run it with an
+// instrument that is not the sackpipa.
+describe("a player with a different instrument", () => {
+  const buttons = () => ({ hide: jest.fn(), show: jest.fn(), classList: { remove: jest.fn(), add: jest.fn() } });
+
+  function otherPlayer(clientParams = {}) {
+    const player = makePlayer({ clientParams });
+    player.ioc.Instrument = FakeInstrument;
+    player.instrument = new FakeInstrument();
+    player.domBinding = { firstGroup: buttons(), secondGroup: buttons(), noteDiagram: { removeAttribute: jest.fn() } };
+    player._updateTuning = jest.fn();
+    player.updateState = jest.fn();
+    return player;
+  }
+
+  test("plays with the instrument's MIDI program", () => {
+    const player = otherPlayer();
+    player.applyInstrument();
+    expect(player.audioParams.options.program).toBe(71);
+  });
+
+  test("the sackpipa keeps the bagpipe", () => {
+    const player = makePlayer();
+    player.applyInstrument();
+    expect(player.audioParams.options.program).toBe(109);
+  });
+
+  test("an instrument without a MIDI program leaves the configured one", () => {
+    const player = otherPlayer();
+    const configured = player.audioParams.options.program;
+    player.instrument.midiProgram = undefined;
+    player.applyInstrument();
+    expect(player.audioParams.options.program).toBe(configured);
+  });
+
+  test("instrumentReload applies the new instrument's sound", () => {
+    const player = makePlayer();
+    player.ioc.Instrument = FakeInstrument;
+    player.domBinding = { firstGroup: buttons(), secondGroup: buttons() };
+    player._updateTuning = jest.fn();
+    player.updateState = jest.fn();
+    player.instrumentReload({ midiProgram: 71 });
+    expect(player.audioParams.options.program).toBe(71);
+  });
+
+  test("the sackpipa has pluggable groups, the other instrument does not", () => {
+    expect(makePlayer().hasPluggableGroups()).toBe(true);
+    expect(otherPlayer().hasPluggableGroups()).toBe(false);
+  });
+
+  test("the group buttons do nothing", () => {
+    const player = otherPlayer();
+    player.instrumentReload = jest.fn();
+    player.firstGroup();
+    player.secondGroup();
+    expect(player.instrumentReload).not.toHaveBeenCalled();
+  });
+
+  test("the group buttons are hidden when the instrument loads", () => {
+    const player = otherPlayer();
+    player.instrumentReload();
+    expect(player.domBinding.firstGroup.hide).toHaveBeenCalled();
+    expect(player.domBinding.secondGroup.hide).toHaveBeenCalled();
+    expect(player.domBinding.firstGroup.classList.remove).not.toHaveBeenCalled();
+  });
+
+  test("fgp and sgp in the URL are not read", () => {
+    const toSet = otherPlayer({ fgp: "0", sgp: "1" }).evaluateClientParams();
+    expect(toSet).not.toHaveProperty(["instrumentOptions.isFirstGroupPlugged"]);
+    expect(toSet).not.toHaveProperty(["instrumentOptions.isSecondGroupPlugged"]);
+  });
+
+  test("they are read for the sackpipa", () => {
+    const toSet = makePlayer({ clientParams: { fgp: "0", sgp: "1" } }).evaluateClientParams();
+    expect(toSet["instrumentOptions.isFirstGroupPlugged"]).toBe(false);
+    expect(toSet["instrumentOptions.isSecondGroupPlugged"]).toBe(true);
+  });
+
+  test("the note diagram asks the instrument whether a pitch is playable", () => {
+    const player = otherPlayer();
+    player.playerOptions.showNoteDiagram = true;
+    const diagram = (pitchIndex) => {
+      player.setNoteDiagram({ pitchIndex, currentNote: "n" });
+      return player.domBinding.noteDiagram.innerHTML;
+    };
+    expect(diagram(62)).not.toContain("unplayable-note");
+    expect(diagram(63)).toContain("unplayable-note");//in the middle of its notes, so not "out of range"
+  });
+
+  test("the tuning buttons use the instrument's tunings", () => {
+    const player = otherPlayer();
+    player.tuningDown();
+    player.tuningUp();
+    expect(player._updateTuning.mock.calls.map(([index]) => index)).toEqual([0, 0]);
   });
 });

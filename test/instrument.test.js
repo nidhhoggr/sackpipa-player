@@ -164,3 +164,37 @@ describe("extra notes are per tuning", () => {
     expect(JSON.stringify(instrumentConfig.playableExtraNotes)).toBe(before);
   });
 });
+
+describe("what the instrument says about itself", () => {
+  test("midiProgram is the bagpipe from the config", () => {
+    expect(make().midiProgram).toBe(109);
+  });
+
+  test("another instrument can have another midiProgram", () => {
+    expect(make({ midiProgram: 71 }).midiProgram).toBe(71);
+  });
+
+  test("the sackpipa has pluggable groups", () => {
+    expect(make().capabilities).toEqual({ pluggableGroups: true });
+  });
+
+  test("capabilities can be turned off, without losing the others", () => {
+    expect(make({ capabilities: { pluggableGroups: false } }).capabilities.pluggableGroups).toBe(false);
+  });
+
+  test("isPlayable agrees with the pitch range", () => {
+    const inst = make();
+    [61, 62, 70, 77, 78].forEach((pitchIndex) => {
+      expect(inst.isPlayable({ pitchIndex })).toBe(inst.isPitchInRange({ pitchIndex }));
+    });
+    expect(inst.isPlayable({ pitchIndex: 77 })).toBe(true);
+    expect(inst.isPlayable({ pitchIndex: 78 })).toBe(false);
+  });
+
+  test("isPlayable follows the tuning", () => {
+    const inst = make();
+    inst.setTuningKey("D/G");
+    expect(inst.isPlayable({ pitchIndex: 77 })).toBe(false);
+    expect(inst.isPlayable({ pitchIndex: 60 })).toBe(true);
+  });
+});

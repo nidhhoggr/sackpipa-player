@@ -59,6 +59,7 @@ K:Am fgp=1 transpose=0 tuning=0
 
 export const instrument = {
   tuningKey: "E/A",
+  midiProgram: 109,//the bagpipe
   dronesEnabled: ["E4","A3"],
   isFirstGroupPlugged: true,//on all chnaters the high d note on the E/A tuning
   isSecondGroupPlugged: false,//only on D/G and C/F tunings
