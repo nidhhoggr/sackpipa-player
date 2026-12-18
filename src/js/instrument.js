@@ -228,9 +228,8 @@ Instrument.prototype.getCompatiblePitches = function getCompatiblePitches({abcSo
 
 
 Instrument.prototype.setTuningKey = function setTuningKey(tuningKey = null) {
-  if (!tuningKey) {
-    this.tuningKey = this.possibleTunings[0];
-  }
+  //no key means the default tuning; update the index and range with it
+  if (!tuningKey) tuningKey = this.possibleTunings[0];
   if(this.possibleTunings.includes(tuningKey)) {
     this.tuningKey = tuningKey;
     this.tuningKeyIndex = _.indexOf(this.possibleTunings, tuningKey);

@@ -82,6 +82,16 @@ describe("tuning", () => {
     expect(inst.tuningKey).toBe("E/A");
   });
 
+  test("setTuningKey() with no argument resets to the default tuning, index and range", () => {
+    const inst = make();
+    const defaultRange = { ...inst.pitchRange };
+    inst.setTuningKey("C/F");
+    inst.setTuningKey();
+    expect(inst.tuningKey).toBe("E/A");
+    expect(inst.tuningKeyIndex).toBe(0);
+    expect(inst.pitchRange).toEqual(defaultRange);
+  });
+
   test("getTuningKeyByIndex wraps around", () => {
     const inst = make();
     expect(inst.getTuningKeyByIndex(3)).toBe("E/A");
@@ -96,21 +106,11 @@ describe("tuning", () => {
 // Known bugs, from the code review. Each is `test.failing`: the suite stays green now,
 // and the PR that fixes the bug changes it to a plain `test`.
 describe("known bugs", () => {
-  // PR 4: playableExtraNotes is read once at construction (tuning index 0), so E/A's
+  // PR 5: playableExtraNotes is read once at construction (tuning index 0), so E/A's
   // F (77) leaks into every other tuning.
   test.failing("D/G range does not include the E/A-only extra note", () => {
     const inst = make();
     inst.setTuningKey("D/G");
     expect(inst.pitchRange.max).toBe(74);
-  });
-
-  // PR 3: tuningDown past the last tuning passes undefined, which resets tuningKey but
-  // leaves tuningKeyIndex and pitchRange on the old tuning.
-  test.failing("setTuningKey() with no argument resets the index too", () => {
-    const inst = make();
-    inst.setTuningKey("C/F");
-    inst.setTuningKey();
-    expect(inst.tuningKey).toBe("E/A");
-    expect(inst.tuningKeyIndex).toBe(0);
   });
 });
