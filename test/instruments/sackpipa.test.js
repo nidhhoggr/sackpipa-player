@@ -175,7 +175,7 @@ describe("what the instrument says about itself", () => {
   });
 
   test("the sackpipa has pluggable groups", () => {
-    expect(make().capabilities).toEqual({ pluggableGroups: true });
+    expect(make().capabilities).toEqual({ pluggableGroups: true, drones: true });
   });
 
   test("capabilities can be turned off, without losing the others", () => {
@@ -196,5 +196,27 @@ describe("what the instrument says about itself", () => {
     inst.setTuningKey("D/G");
     expect(inst.isPlayable({ pitchIndex: 77 })).toBe(false);
     expect(inst.isPlayable({ pitchIndex: 60 })).toBe(true);
+  });
+});
+
+describe("drones", () => {
+  const dronePitches = (inst) => inst.getDrones().map((d) => d.pitch);
+
+  test("each tuning has the drones of the config: E and A, D and G, C and F", () => {
+    expect(dronePitches(make())).toEqual([64, 57]);
+    expect(dronePitches(make({ tuningKeyIndex: 1 }))).toEqual([62, 55]);
+    expect(dronePitches(make({ tuningKeyIndex: 2 }))).toEqual([60, 53]);
+  });
+
+  test("they follow the tuning when it is switched", () => {
+    const inst = make();
+    inst.setTuningKey("D/G");
+    expect(dronePitches(inst)).toEqual([62, 55]);
+    inst.setTuningKey("C/F");
+    expect(dronePitches(inst)).toEqual([60, 53]);
+  });
+
+  test("the config can turn them off", () => {
+    expect(make({ dronesOn: false }).getDrones()).toEqual([]);
   });
 });

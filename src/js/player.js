@@ -739,6 +739,27 @@ ABCPlayer.prototype.applyInstrument = function applyInstrument() {
   if (isNumber(midiProgram)) this.audioParams.options.program = midiProgram;
 };
 
+//Changes what abcjs makes of a tune to what the instrument sounds like: wraps the visual object's
+//setUpAudio (which the synth calls every time the tune is loaded into it) to add the instrument's
+//drones to the sequence.
+ABCPlayer.prototype.adaptSequenceToInstrument = function adaptSequenceToInstrument(visualObj) {
+  const { capabilities } = this.instrument || {};
+  if (!visualObj?.setUpAudio || !capabilities?.drones) return;
+  const setUpAudio = visualObj.setUpAudio.bind(visualObj);
+  visualObj.setUpAudio = (params) => {
+    const sequence = setUpAudio(params);
+    const meter = visualObj.getMeterFraction();
+    const meterSize = meter?.den ? meter.num / meter.den : 1;
+    //the synth controller measures the tune this way too
+    const secondsPerWholeNote = visualObj.millisecondsPerMeasure() / 1000 / meterSize;
+    return this.instrument.addDronesToSequence({
+      sequence,
+      secondsPerWholeNote,
+      program: this.audioParams.options.program,
+    });
+  };
+};
+
 ABCPlayer.prototype.hasPluggableGroups = function hasPluggableGroups() {
   return !!this.instrument?.capabilities?.pluggableGroups;
 };
@@ -1491,6 +1512,7 @@ midiButton;
             ...abcOptions
       });
       this.audioParams.visualObj = rendered?.[0];
+      this.adaptSequenceToInstrument(this.audioParams.visualObj);
       debug(`recreating visual obj on selector ${selector}`, this.audioParams.visualObj, calledFrom);
     } catch (err) {
       debugErr(err);

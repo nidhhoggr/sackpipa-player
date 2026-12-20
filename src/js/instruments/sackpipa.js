@@ -18,6 +18,8 @@ export default class Sackpipa extends Instrument {
       capabilities: {
         //the holes can be plugged in two groups (fgp / sgp, and their buttons)
         pluggableGroups: true,
+        //the drones (dronesEnabled in the config) sound with the chanter
+        drones: true,
         ...capabilities,
       },
     });

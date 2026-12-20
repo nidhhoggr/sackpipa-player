@@ -3,6 +3,23 @@ import utils from "../utils";
 
 const { isNumber } = utils({from: "instrument"});
 
+//A drone is a chain of notes: the soundfont's samples last about 2.4 seconds, so each is started
+//again every DRONE_STEP_SECONDS and lasts a little longer, so that they overlap
+export const DRONE_STEP_SECONDS = 2;
+export const DRONE_NOTE_SECONDS = 2.3;
+export const DRONE_VOLUME = 60; //of 127
+
+const NOTE_SEMITONES = {C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11};
+
+//The pitch (MIDI number) of a note named as abcjs names them: "E4" is 64 and "A3" is 57 (C4 is 60).
+//Accepts a sharp or flat after the letter ("F#4", "Bb3"). Returns undefined for anything else.
+export function noteNameToPitch(name) {
+  const match = /^([A-G])([#b]?)(-?\d)$/.exec(_.trim(name));
+  if (!match) return undefined;
+  const [, letter, accidental, octave] = match;
+  return 12 * (Number(octave) + 1) + NOTE_SEMITONES[letter] + (accidental === "#" ? 1 : 0) - (accidental === "b" ? 1 : 0);
+}
+
 //The interface the player and songs use to talk to an instrument, and the behavior every
 //instrument shares. An instrument is a subclass that supplies the tunings and the notes of each:
 //
@@ -14,7 +31,9 @@ const { isNumber } = utils({from: "instrument"});
 //  isPlayable({pitchIndex})   whether the instrument can play a pitch (override if the playable pitches
 //                         are not one continuous range)
 //  midiProgram            the General MIDI program the player plays it with
-//  capabilities           what the player should offer, e.g. { pluggableGroups: true }
+//  capabilities           what the player should offer, e.g. { pluggableGroups: true, drones: true }
+//  dronesEnabled          the notes of the drones, by tuning index ({0: ["E4", "A3"], 1: [...]}), or one
+//                         list for every tuning; getDrones() and addDronesToSequence() play them
 //  getTuningKeyAbbr()     the tuning's name as a css class suffix
 //
 //and these, which this class provides: tuning switching (setTuningKey, getTuningKeyByIndex,
@@ -29,7 +48,8 @@ export default class Instrument {
     dronesSynth, //an instance of CreateSynth that plays the drone
     playableExtraNotes = {}, //notes the instrument can play beyond its tuning, by tuning index
     playableExtraNotesOptions = {}, //descriptions of how to play them, by tuning index
-    dronesEnabled = [], //an array of notes for the drones enabled, uses ABC for pitches
+    dronesEnabled = [], //the notes of the drones, by tuning index, or an array for every tuning; ABC pitches ("E4")
+    dronesOn = true, //whether the drones sound
     pitchToNoteName, //utility function to do what it says
     midiProgram, //the General MIDI program (sound) the player plays this instrument with
     capabilities = {}, //what the instrument can do, so the player offers only that
@@ -44,6 +64,7 @@ export default class Instrument {
     this.playableExtraNotesByTuning = playableExtraNotes;
     this.playableExtraNotesOptionsByTuning = playableExtraNotesOptions;
     this.dronesEnabled = dronesEnabled;
+    this.dronesOn = dronesOn;
     this.tuningKeyIndex = tuningKeyIndex;
     this.tuningKey = this.possibleTunings[tuningKeyIndex];
     this.pitchToNoteName = pitchToNoteName;
@@ -70,6 +91,51 @@ export default class Instrument {
   loadExtraNotes() {
     this.playableExtraNotes = this.playableExtraNotesByTuning[this.tuningKeyIndex];
     this.playableExtraNotesOptions = this.playableExtraNotesOptionsByTuning[this.tuningKeyIndex];
+  }
+
+  //The note names of the drones of the current tuning
+  getDroneNotes() {
+    const notes = _.isArray(this.dronesEnabled) ? this.dronesEnabled : this.dronesEnabled?.[this.tuningKeyIndex];
+    return _.isArray(notes) ? notes : [];
+  }
+
+  //The drones of the current tuning, as { name, note, pitch, volume }. Empty when they are off.
+  getDrones() {
+    if (!this.dronesOn) return [];
+    return this.getDroneNotes()
+      .map((note) => ({name: note, note, pitch: noteNameToPitch(note), volume: DRONE_VOLUME}))
+      .filter(({pitch}) => isNumber(pitch));
+  }
+
+  setDronesOn(on) {
+    this.dronesOn = !!on;
+  }
+
+  //Adds the drones to a flattened sequence (what abcjs's setUpAudio returns) as notes held for the
+  //whole tune. secondsPerWholeNote converts the sequence's durations (in whole notes) to seconds.
+  //Returns the same sequence.
+  addDronesToSequence({sequence, secondsPerWholeNote, program = this.midiProgram}) {
+    const drones = this.getDrones();
+    if (!drones.length || !sequence?.totalDuration || !(secondsPerWholeNote > 0)) return sequence;
+    const step = DRONE_STEP_SECONDS / secondsPerWholeNote;
+    const length = DRONE_NOTE_SECONDS / secondsPerWholeNote;
+    drones.forEach(({pitch, volume}) => {
+      const track = [{cmd: "program", channel: 0, instrument: program}];
+      for (let start = 0; start < sequence.totalDuration; start += step) {
+        track.push({
+          cmd: "note",
+          pitch,
+          volume,
+          start,
+          //the last note stops with the tune
+          duration: _.min([length, sequence.totalDuration - start + 0.0001]),
+          gap: 0,
+          instrument: program,
+        });
+      }
+      sequence.tracks.push(track);
+    });
+    return sequence;
   }
 
   getTuningKeyAbbr() {

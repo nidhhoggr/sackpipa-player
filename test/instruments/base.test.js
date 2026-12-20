@@ -1,4 +1,4 @@
-import Instrument from "../../src/js/instruments/base";
+import Instrument, { noteNameToPitch, DRONE_VOLUME } from "../../src/js/instruments/base";
 
 const pitchToNoteName = require("../../src/js/abcjs/src/synth/pitch-to-note-name");
 
@@ -115,5 +115,72 @@ describe("what a subclass gets from the base instrument", () => {
     const inst = new Gappy();
     expect(inst.isPlayable({ pitchIndex: 65 })).toBe(false);//inside the range, not a note
     expect(inst.isPlayable({ pitchIndex: 64 })).toBe(true);
+  });
+});
+
+describe("noteNameToPitch", () => {
+  test("names notes as abcjs does: C4 is 60", () => {
+    expect(["C4", "E4", "A3", "A2", "D4", "G3", "F4", "B3", "C5"].map(noteNameToPitch)).toEqual([60, 64, 57, 45, 62, 55, 65, 59, 72]);
+  });
+  test("reads sharps and flats", () => {
+    expect([noteNameToPitch("F#4"), noteNameToPitch("Bb3"), noteNameToPitch("Cb4")]).toEqual([66, 58, 59]);
+  });
+  test("says nothing for what is not a note", () => {
+    ["", "H4", "E", "4", "E44", null, undefined, 64].forEach((name) => expect(noteNameToPitch(name)).toBeUndefined());
+  });
+});
+
+describe("drones", () => {
+  const sequence = (totalDuration = 1) => ({ totalDuration, tracks: [[{ cmd: "program", channel: 0, instrument: 109 }]] });
+
+  test("a tuning's drones come from dronesEnabled by tuning index", () => {
+    const inst = new Whistle({ dronesEnabled: { 0: ["D4", "G3"], 1: ["C4"] } });
+    expect(inst.getDrones()).toEqual([
+      { name: "D4", note: "D4", pitch: 62, volume: DRONE_VOLUME },
+      { name: "G3", note: "G3", pitch: 55, volume: DRONE_VOLUME },
+    ]);
+    inst.setTuningKey("C");
+    expect(inst.getDrones().map((d) => d.pitch)).toEqual([60]);
+  });
+
+  test("a plain list is the drones of every tuning", () => {
+    const inst = new Whistle({ dronesEnabled: ["A3"], tuningKeyIndex: 1 });
+    expect(inst.getDrones().map((d) => d.pitch)).toEqual([57]);
+  });
+
+  test("there are none when none are given for the tuning, or when they are off", () => {
+    expect(new Whistle().getDrones()).toEqual([]);
+    expect(new Whistle({ dronesEnabled: { 1: ["C4"] } }).getDrones()).toEqual([]);
+    const inst = new Whistle({ dronesEnabled: ["A3"] });
+    inst.setDronesOn(false);
+    expect(inst.getDrones()).toEqual([]);
+    expect(new Whistle({ dronesEnabled: ["A3"], dronesOn: false }).getDrones()).toEqual([]);
+  });
+
+  test("a name that is not a note is left out", () => {
+    expect(new Whistle({ dronesEnabled: ["A3", "nonsense"] }).getDrones().map((d) => d.pitch)).toEqual([57]);
+  });
+
+  test("addDronesToSequence adds a track per drone that covers the tune", () => {
+    const inst = new Whistle({ dronesEnabled: ["D4", "G3"], midiProgram: 109 });
+    const result = inst.addDronesToSequence({ sequence: sequence(2.5), secondsPerWholeNote: 2 });
+    expect(result.tracks).toHaveLength(3);
+    const [, high, low] = result.tracks;
+    expect(high[0]).toEqual({ cmd: "program", channel: 0, instrument: 109 });
+    const notes = high.filter((e) => e.cmd === "note");
+    expect(notes.map((n) => n.pitch)).toEqual(notes.map(() => 62));
+    expect(low.find((e) => e.cmd === "note").pitch).toBe(55);
+    //a note is started again every 2 seconds, which is every whole note here
+    expect(notes.map((n) => n.start)).toEqual([0, 1, 2]);
+    //and none goes on after the tune
+    notes.forEach((n) => expect(n.start + n.duration).toBeLessThanOrEqual(2.501));
+    expect(notes[0].duration).toBeGreaterThan(1);
+  });
+
+  test("addDronesToSequence leaves the sequence alone when there is nothing to add", () => {
+    const sameSequence = (inst, params) => { const s = sequence(); return inst.addDronesToSequence({ sequence: s, ...params }) === s && s.tracks.length === 1; };
+    expect(sameSequence(new Whistle(), { secondsPerWholeNote: 2 })).toBe(true);
+    expect(sameSequence(new Whistle({ dronesEnabled: ["A3"] }), { secondsPerWholeNote: 0 })).toBe(true);
+    expect(new Whistle({ dronesEnabled: ["A3"] }).addDronesToSequence({ sequence: { tracks: [] }, secondsPerWholeNote: 2 })).toEqual({ tracks: [] });
   });
 });
