@@ -220,3 +220,32 @@ describe("drones", () => {
     expect(make({ dronesOn: false }).getDrones()).toEqual([]);
   });
 });
+
+describe("plugs", () => {
+  test("they are the first and second group, by the fgp and sgp parameters", () => {
+    expect(make().getPlugSlots()).toEqual([
+      { index: 0, param: "fgp", plugged: true },
+      { index: 1, param: "sgp", plugged: false },
+    ]);
+  });
+
+  test("they follow the options", () => {
+    const slots = make({ isFirstGroupPlugged: false, isSecondGroupPlugged: true }).getPlugSlots();
+    expect(slots.map(({ plugged }) => plugged)).toEqual([false, true]);
+  });
+
+  test("the E/A chanter has the first to toggle, the other tunings none yet", () => {
+    expect(make().getPlugs().map(({ index }) => index)).toEqual([0]);
+    expect(make({ tuningKeyIndex: 1 }).getPlugs()).toEqual([]);
+    const inst = make();
+    inst.setTuningKey("C/F");
+    expect(inst.getPlugs()).toEqual([]);
+  });
+
+  test("the options that plug each", () => {
+    const inst = make();
+    expect(inst.getPlugOptions(0, false)).toEqual({ isFirstGroupPlugged: false });
+    expect(inst.getPlugOptions(1, true)).toEqual({ isSecondGroupPlugged: true });
+    expect(inst.getPlugOptions(2, true)).toEqual({});
+  });
+});

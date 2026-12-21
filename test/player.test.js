@@ -388,6 +388,16 @@ describe("instrumentReload", () => {
 // instrument that is not the sackpipa.
 describe("a player with a different instrument", () => {
   const buttons = () => ({ hide: jest.fn(), show: jest.fn(), classList: { remove: jest.fn(), add: jest.fn() } });
+  const fakeButton = (index) => {
+    const classes = new Set();
+    return {
+      dataset: { plug: String(index) },
+      style: {},
+      classes,
+      classList: { toggle: (name, on) => (on ? classes.add(name) : classes.delete(name)) },
+    };
+  };
+  const fakeContainer = (children) => ({ style: {}, querySelectorAll: () => children });
 
   function otherPlayer(clientParams = {}) {
     const player = makePlayer({ clientParams });
@@ -429,37 +439,36 @@ describe("a player with a different instrument", () => {
     expect(player.audioParams.options.program).toBe(71);
   });
 
-  test("the sackpipa has pluggable groups, the other instrument does not", () => {
-    expect(makePlayer().hasPluggableGroups()).toBe(true);
-    expect(otherPlayer().hasPluggableGroups()).toBe(false);
+  test("the sackpipa has plugs on E/A, the other instrument has none", () => {
+    expect(makePlayer().hasPlugs()).toBe(true);
+    expect(otherPlayer().hasPlugs()).toBe(false);
   });
 
-  test("the group buttons do nothing", () => {
+  test("the plug button does nothing", () => {
     const player = otherPlayer();
     player.instrumentReload = jest.fn();
-    player.firstGroup();
-    player.secondGroup();
+    player.togglePlug(0);
+    player.togglePlug(1);
     expect(player.instrumentReload).not.toHaveBeenCalled();
   });
 
-  test("the group buttons are hidden when the instrument loads", () => {
+  test("the plug controls are hidden when the instrument loads", () => {
     const player = otherPlayer();
+    const button = fakeButton(0);
+    player.domBinding.plugControls = fakeContainer([button]);
     player.instrumentReload();
-    expect(player.domBinding.firstGroup.hide).toHaveBeenCalled();
-    expect(player.domBinding.secondGroup.hide).toHaveBeenCalled();
-    expect(player.domBinding.firstGroup.classList.remove).not.toHaveBeenCalled();
+    expect(player.domBinding.plugControls.style.display).toBe("none");
+    expect(button.style.display).toBe("none");
   });
 
   test("fgp and sgp in the URL are not read", () => {
     const toSet = otherPlayer({ fgp: "0", sgp: "1" }).evaluateClientParams();
-    expect(toSet).not.toHaveProperty(["instrumentOptions.isFirstGroupPlugged"]);
-    expect(toSet).not.toHaveProperty(["instrumentOptions.isSecondGroupPlugged"]);
+    expect(toSet).not.toHaveProperty("plugOptions");
   });
 
   test("they are read for the sackpipa", () => {
     const toSet = makePlayer({ clientParams: { fgp: "0", sgp: "1" } }).evaluateClientParams();
-    expect(toSet["instrumentOptions.isFirstGroupPlugged"]).toBe(false);
-    expect(toSet["instrumentOptions.isSecondGroupPlugged"]).toBe(true);
+    expect(toSet.plugOptions).toEqual({ isFirstGroupPlugged: false, isSecondGroupPlugged: true });
   });
 
   test("the note diagram asks the instrument whether a pitch is playable", () => {
@@ -823,5 +832,77 @@ describe("drone client params reach the instrument", () => {
   test("a url without them leaves the config's", () => {
     const player = makePlayer();
     expect(player.evaluateClientParams()).not.toHaveProperty("instrumentOptions.dronesOn");
+  });
+});
+
+describe("the plug controls", () => {
+  const button = (index) => {
+    const classes = new Set();
+    return {
+      dataset: { plug: String(index) },
+      style: {},
+      classes,
+      classList: { toggle: (name, on) => (on ? classes.add(name) : classes.delete(name)) },
+    };
+  };
+
+  function plugPlayer(tuningKey = "E/A") {
+    const player = makePlayer();
+    player.ioc.Instrument = Instrument;
+    const buttons = [button(0), button(1)];
+    player.domBinding = { plugControls: { style: {}, querySelectorAll: () => buttons } };
+    player.instrument.setTuningKey(tuningKey);
+    player.buttons = buttons;
+    return player;
+  }
+
+  test("the E/A chanter shows its one plug, plugged by default, with a tooltip to unplug it", () => {
+    const player = plugPlayer();
+    player.updatePlugControls();
+    const [first, second] = player.buttons;
+    expect(player.domBinding.plugControls.style.display).toBe("");
+    expect(first.style.display).toBe("");
+    expect(first.classes.has("plugged")).toBe(true);
+    expect(first.dataset.tooltip).toBe("Unplug the chanter");
+    expect(second.style.display).toBe("none");
+  });
+
+  test("it follows the plug when toggled", () => {
+    const player = plugPlayer();
+    player.instrumentReload = jest.fn(function reload(options) {
+      Object.assign(player.instrumentOptions, options);
+      player.instrument = new player.ioc.Instrument(player.instrumentOptions);
+      player.updatePlugControls();
+    });
+    player.togglePlug(0);
+    expect(player.instrumentReload).toHaveBeenCalledWith({ isFirstGroupPlugged: false });
+    expect(player.buttons[0].classes.has("plugged")).toBe(false);
+    expect(player.buttons[0].dataset.tooltip).toBe("Plug the chanter");
+  });
+
+  test("the other tunings do not offer their plugs yet", () => {
+    const player = plugPlayer("D/G");
+    player.instrumentReload = jest.fn();
+    player.updatePlugControls();
+    expect(player.domBinding.plugControls.style.display).toBe("none");
+    player.togglePlug(0);
+    expect(player.instrumentReload).not.toHaveBeenCalled();
+  });
+
+  test("changing the song takes the plugs out, whatever the instrument's plugs are", () => {
+    const player = plugPlayer();
+    player.instrumentReload = jest.fn();
+    player.setTune = jest.fn(() => Promise.resolve());
+    player.stop({ changeSong: true });
+    expect(player.instrumentReload).toHaveBeenCalledWith({
+      isFirstGroupPlugged: false,
+      isSecondGroupPlugged: false,
+      skipUpdate: true,
+    });
+  });
+
+  test("the plugs are saved and read by their own parameters", () => {
+    const player = makePlayer();
+    expect(player.instrument.getPlugSlots().map(({ param }) => param)).toEqual(["fgp", "sgp"]);
   });
 });

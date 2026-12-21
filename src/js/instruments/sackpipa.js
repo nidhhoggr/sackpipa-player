@@ -29,6 +29,28 @@ export default class Sackpipa extends Instrument {
     this.init();
   }
 
+  //The two plugs, as the fgp and sgp parameters. The E/A chanter has only the first one to
+  //toggle; the plugs of the D/G and C/F chanters are not offered yet.
+  getPlugSlots() {
+    return [
+      { index: 0, param: "fgp", plugged: this.isFirstGroupPlugged },
+      { index: 1, param: "sgp", plugged: this.isSecondGroupPlugged },
+    ];
+  }
+
+  getPlugs() {
+    return this.tuningKeyIndex === 0 ? this.getPlugSlots().slice(0, 1) : [];
+  }
+
+  // eslint-disable-next-line class-methods-use-this
+  getPlugOptions(index, plugged) {
+    switch (index) {
+      case 0: return { isFirstGroupPlugged: !!plugged };
+      case 1: return { isSecondGroupPlugged: !!plugged };
+      default: return {};
+    }
+  }
+
   getTuningKeyAbbr() {
     switch (this.tuningKey) {
       case "E/A":
