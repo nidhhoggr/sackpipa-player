@@ -1,5 +1,6 @@
 import _ from "lodash";
 import utils from "./utils";
+import { DRONE_TRANSPOSE_LIMIT, maskToDisabledDrones } from "./instruments/base";
 
 const {
   isMobileUserAgent,
@@ -86,6 +87,11 @@ function ABCPlayer({
     "unsetUrlTuning",
     "firstGroup",
     "secondGroup",
+    "droneUp",
+    "droneDown",
+    "dronesToggle",
+    "droneToggle1",
+    "droneToggle2",
     //playercontrols,
     //"enableMobileView",
     //"disableMobileView",
@@ -113,7 +119,10 @@ function ABCPlayer({
     "currentTempo",
     "currentSong",
     "currentBeat",
+    "timeSignature",
     "currentTuning",
+    "currentDroneTranspose",
+    "droneControls",
     "currentKeySig",
     "playernotes",
     "playercontrols",
@@ -137,6 +146,9 @@ function ABCPlayer({
     "drs", //disableRepeatingSegments
     "ddm", //disableDurationalMargins
     "fn", //filename
+    "dro", //dronesOn
+    "drd", //disabled drones, as a mask: drone 1 is 1, drone 2 is 2
+    "drt", //drone transposition, in semitones
   ];
 
   this.clientParams = {};
@@ -625,7 +637,7 @@ ABCPlayer.prototype.load = function() {
       const cursorControl = new CursorControl({
         playerInstance: this,
         onBeatChange: ({beatNumber, totalBeats, totalTime}) => {
-          this.domBinding.currentBeat.innerText = `Beat: ${beatNumber}/${totalBeats}`;
+          this.showBeat(beatNumber, totalBeats);
         }
       });
       this.synthControl.load("#audio", cursorControl, this.playerOptions.visualOptions);
@@ -760,6 +772,77 @@ ABCPlayer.prototype.adaptSequenceToInstrument = function adaptSequenceToInstrume
   };
 };
 
+ABCPlayer.prototype.hasDrones = function hasDrones() {
+  return !!this.instrument?.capabilities?.drones && this.instrument.getDroneCount() > 0;
+};
+
+//Shows the state of the drones in the drone controls
+ABCPlayer.prototype.updateDroneControls = function updateDroneControls() {
+  const { droneControls, currentDroneTranspose, dronesToggle, droneToggle1, droneToggle2 } = this.domBinding;
+  const hasDrones = this.hasDrones();
+  droneControls?.classList.toggle("hidden", !hasDrones);
+  if (!hasDrones) return;
+  const names = this.instrument.getDroneNoteNames();
+  const isOn = (index) => this.isDroneOn(index);
+  if (currentDroneTranspose) currentDroneTranspose.innerText = names.join("/");
+  //"All" is lit when every drone is on; pressing it turns them all on, or all off when they are
+  const allOn = names.every((name, index) => isOn(index));
+  dronesToggle?.classList.toggle("off", !allOn);
+  //the tooltips (see tooltipify) read data-tooltip each time they show, so they follow the state
+  if (dronesToggle) dronesToggle.dataset.tooltip = allOn ? "Turn off all the drones" : "Turn on all the drones";
+  [droneToggle1, droneToggle2].forEach((toggle, index) => {
+    if (!toggle) return;
+    toggle.classList.toggle("off", !isOn(index));
+    toggle.classList.toggle("hidden", index >= names.length);
+    toggle.dataset.tooltip = `${isOn(index) ? "Turn off" : "Turn on"} drone ${index + 1} (${names[index]})`;
+  });
+};
+
+//Whether the drone sounds: it is not disabled, and the drones are not all off
+ABCPlayer.prototype.isDroneOn = function isDroneOn(index) {
+  return !!this.instrument?.dronesOn && !this.instrument.disabledDrones.includes(index);
+};
+
+ABCPlayer.prototype.setDroneTranspose = function setDroneTranspose(semitones) {
+  if (!this.hasDrones()) return;
+  this.instrumentReload({droneTranspose: _.clamp(semitones, -DRONE_TRANSPOSE_LIMIT, DRONE_TRANSPOSE_LIMIT)});
+};
+
+ABCPlayer.prototype.droneUp = function droneUp() {
+  this.setDroneTranspose(this.instrument.droneTranspose + 1);
+};
+
+ABCPlayer.prototype.droneDown = function droneDown() {
+  this.setDroneTranspose(this.instrument.droneTranspose - 1);
+};
+
+//Turns one drone off or on (index 0 is the first drone of the tuning)
+ABCPlayer.prototype.toggleDrone = function toggleDrone(index) {
+  if (!this.hasDrones() || index >= this.instrument.getDroneCount()) return;
+  const {disabledDrones, dronesOn} = this.instrument;
+  const turnOn = !this.isDroneOn(index);
+  let disabled = turnOn ? _.without(disabledDrones, index) : [...disabledDrones, index];
+  //the drones were all off (by the config or the url): only the one turned on sounds
+  if (turnOn && !dronesOn) disabled = _.without(_.range(0, this.instrument.getDroneCount()), index);
+  this.instrumentReload({dronesOn: dronesOn || turnOn, disabledDrones: disabled});
+};
+
+ABCPlayer.prototype.droneToggle1 = function droneToggle1() {
+  this.toggleDrone(0);
+};
+
+ABCPlayer.prototype.droneToggle2 = function droneToggle2() {
+  this.toggleDrone(1);
+};
+
+//Turns all the drones on; or, when they all are on already, all of them off
+ABCPlayer.prototype.dronesToggle = function dronesToggle() {
+  if (!this.hasDrones()) return;
+  const indexes = _.range(0, this.instrument.getDroneCount());
+  const allOn = indexes.every((index) => this.isDroneOn(index));
+  this.instrumentReload({dronesOn: true, disabledDrones: allOn ? indexes : []});
+};
+
 ABCPlayer.prototype.hasPluggableGroups = function hasPluggableGroups() {
   return !!this.instrument?.capabilities?.pluggableGroups;
 };
@@ -788,7 +871,13 @@ ABCPlayer.prototype.instrumentReload = function(options = {}) {
     else {
       updateClasses(this.domBinding, "secondGroup", ["plugged"]);
     }
+    //the tooltips (see tooltipify) read data-tooltip each time they show, so they follow the state
+    [["firstGroup", this.instrument.isFirstGroupPlugged], ["secondGroup", this.instrument.isSecondGroupPlugged]].forEach(([name, plugged]) => {
+      const el = this.domBinding[name];
+      if (el?.dataset) el.dataset.tooltip = plugged ? "Unplug the chanter" : "Plug the chanter";
+    });
   }
+  this.updateDroneControls();
   if (skipUpdate) return;
   this._updateTuning();
   this.updateState();
@@ -892,6 +981,21 @@ ABCPlayer.prototype.evaluateClientParams = function() {
     toSet["instrumentOptions.isSecondGroupPlugged"] = !(clientParam === 0);
   }
 
+  clientParam = parseInt(this.clientParams.dro, 10);
+  if (isNumber(clientParam) && this.hasDrones()) {
+    toSet["instrumentOptions.dronesOn"] = !(clientParam === 0);
+  }
+
+  clientParam = parseInt(this.clientParams.drd, 10);
+  if (isNumber(clientParam) && this.hasDrones()) {
+    toSet["instrumentOptions.disabledDrones"] = maskToDisabledDrones(clientParam);
+  }
+
+  clientParam = parseInt(this.clientParams.drt, 10);
+  if (isNumber(clientParam) && this.hasDrones()) {
+    toSet["instrumentOptions.droneTranspose"] = clientParam;
+  }
+
   clientParam = parseInt(this.clientParams.erc, 10);
   if (isPositiveNumber(clientParam)) {
     toSet.errorReloadCount = clientParam;
@@ -956,6 +1060,9 @@ ABCPlayer.prototype.processClientParams = function(toSet) {
   if ("instrumentOptions.isSecondGroupPlugged" in toSet) {
     this.instrumentOptions.isSecondGroupPlugged = toSet["instrumentOptions.isSecondGroupPlugged"];
   }
+  ["dronesOn", "disabledDrones", "droneTranspose"].forEach((name) => {
+    if (`instrumentOptions.${name}` in toSet) this.instrumentOptions[name] = toSet[`instrumentOptions.${name}`];
+  });
   if (toSet.errorReloadCount) {
     this.errorReloadCount = toSet.errorReloadCount;
   }
@@ -1116,9 +1223,36 @@ ABCPlayer.prototype.start = function() {
     }
 };
 
+//a stacked fraction, with a numerator box of a fixed width when one is given
+function fractionHtml(numerator, denominator, numeratorWidth) {
+  const style = numeratorWidth ? ` style="width:${numeratorWidth}"` : "";
+  return `<span class="fraction"><span class="numerator"${style}>${numerator}</span><span class="denominator">${denominator}</span></span>`;
+}
+
+ABCPlayer.prototype.showBeat = function showBeat(beatNumber = 0, totalBeats = this.totalBeats || 0) {
+  if (!this.domBinding?.currentBeat) return;
+  //the numerator box has a fixed width that fits the longest value it can show (e.g. 12.5), so the fraction does not change width as the beat advances
+  const width = `${String(totalBeats).length + 3}ch`;
+  this.domBinding.currentBeat.innerHTML = `Beat ${fractionHtml(beatNumber, totalBeats, width)}`;
+};
+
+//the time signature of the tune, e.g. 6/8; shown as 0/0 when the tune has none
+ABCPlayer.prototype.showTimeSignature = function showTimeSignature(visualObj) {
+  if (!this.domBinding?.timeSignature) return;
+  let meter;
+  try {
+    meter = visualObj?.getMeterFraction?.();
+  } catch (err) {
+    meter = null;
+  }
+  const { num = 0, den = 0 } = meter || {};
+  this.domBinding.timeSignature.innerHTML = `Time ${fractionHtml(num, den)}`;
+};
+
 ABCPlayer.prototype.stop = function(args = {}) {
   this.synthControl?.destroy?.();
   this.synthControl?.stop?.();
+  this.showBeat(0);
   if (args.changeSong) {
     this.instrumentReload({
       isFirstGroupPlugged: false,
@@ -1513,6 +1647,9 @@ midiButton;
       });
       this.audioParams.visualObj = rendered?.[0];
       this.adaptSequenceToInstrument(this.audioParams.visualObj);
+      this.totalBeats = countBeats(this.audioParams.visualObj);
+      this.showBeat(0, this.totalBeats);
+      this.showTimeSignature(this.audioParams.visualObj);
       debug(`recreating visual obj on selector ${selector}`, this.audioParams.visualObj, calledFrom);
     } catch (err) {
       debugErr(err);
@@ -1746,6 +1883,22 @@ noteDiv;
   }
 };
 
+//the number of beats in a tune, counted the way the synth's timer counts them, so it is known before playing
+function countBeats(visualObj) {
+  try {
+    const subdivisions = 2; //CursorControl.beatSubdivisions
+    //the tempo the synth controller derives from the tune, so the timings are the same as when it plays
+    const qpm = Math.round((visualObj.getBeatsPerMeasure() / visualObj.millisecondsPerMeasure()) * 60000);
+    visualObj.setTiming(qpm);
+    const { noteTimings } = visualObj;
+    if (!noteTimings || !noteTimings.length) return 0;
+    const lastMoment = noteTimings[noteTimings.length - 1].milliseconds;
+    return Math.round(lastMoment / (1000 / (qpm / 60) / subdivisions)) / subdivisions;
+  } catch (err) {
+    return 0;
+  }
+}
+
 function CursorControl({
   onBeatChange,
   playerInstance,
@@ -1754,8 +1907,11 @@ function CursorControl({
   const shouldShowSheetMusic = playerInstance?.playerOptions?.showSheetMusic;
   if (shouldShowSheetMusic) {
     self.onStart = onStart;
-    self.onFinished = onFinished;
   }
+  self.onFinished = function onFinishedPlaying() {
+    if (shouldShowSheetMusic) onFinished();
+    playerInstance?.showBeat?.(0); //back to the start when the tune ends
+  };
   self.beatSubdivisions = 2;
   self.onBeat = function(beatNumber = 0, totalBeats = 0, totalTime = 0) {
     if (onBeatChange) onBeatChange({beatNumber, totalBeats, totalTime});

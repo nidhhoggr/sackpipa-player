@@ -182,17 +182,19 @@ select {
 
 .playercontrols {
   display: flex;
+  flex-wrap: wrap; //a control that does not fit moves to the next row
+  row-gap: 8px;
   justify-content: space-evenly;
-  align-items: center;
+  align-items: flex-start; //every control's title is at the top of its row
   //background-color: #fff0f0;
   margin: 0 0 10px;
-  padding: 15px;
+  padding: 15px 0;
   max-width: 770px;
   margin: 0px auto;
 
   span.title {
     color: #2a5b80;
-    font-size: 20px;
+    font-size: 18px;
     min-height: 33px;
     display: inline-block;
     white-space: nowrap;
@@ -211,11 +213,70 @@ select {
   }
 
   .songControls {
-    min-width: 200px;      
-    .buttons {}
-    span.currentBeat {
+    min-width: 290px;
+    margin-left: -12px; //into the padding of main, so that all the controls fit in one row
+    .controls:first-child .buttons {
+      display: flex; //no line box above the round buttons, so they line up with the other titles
+      align-items: flex-start;
+    }
+    .beatAndKey {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      min-height: 28px;
+    }
+    span.currentBeat,
+    span.timeSignature {
       display: block;
       text-align: left;
+      min-height: 24px;
+      line-height: 24px;
+      white-space: nowrap;
+      font-variant-numeric: tabular-nums;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      .fraction {
+        display: inline-flex;
+        flex-direction: column;
+        align-items: stretch;
+        text-align: center;
+        font-size: 13px;
+        line-height: 12px;
+        .numerator {
+          text-align: center;
+          border-bottom: 1px solid currentColor;
+          padding: 0 2px 1px;
+        }
+        .denominator {
+          padding: 1px 2px 0;
+        }
+      }
+    }
+    span.currentBeat {
+      min-width: 75px; //reserved, so the page does not jump as the beat changes
+    }
+    //the key signature sits next to the beat
+    .keySigControls {
+      display: flex;
+      align-items: baseline;
+      gap: 6px;
+      span.title {
+        font-size: 14px;
+        min-height: 0;
+      }
+      .controls {
+        display: block;
+      }
+      .buttons {
+        display: none; //not available yet, and they would make this row tall
+      }
+      span.currentKeySig {
+        font-size: 18px;
+        font-weight: bold;
+        padding-top: 0;
+      }
     }
     span.currentSong {
       padding-top: 10px;
@@ -355,7 +416,7 @@ select {
 
   .transposition {
     span.currentTransposition {
-      font-size: 64px;
+      font-size: 36px;
       text-align: right;
     }
     .buttons {
@@ -365,7 +426,7 @@ select {
 
   .tempo {
     span.currentTempo {
-      font-size: 64px;
+      font-size: 36px;
       text-align: right;
     }
     .buttons {
@@ -375,7 +436,7 @@ select {
 
   .tuningControls {
     span.currentTuning {
-      font-size: 64px;
+      font-size: 36px;
       text-align: right;
     }
     .buttons, .holes {
@@ -402,9 +463,51 @@ select {
     }
   }
 
+  .droneControls {
+    &.hidden, .hidden {
+      display: none;
+    }
+    .buttons {
+      @include button-column;
+    }
+    .droneNotes {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 0 4px;
+    }
+    span.currentDroneTranspose {
+      font-size: 32px;
+      width: 90px; //fits the widest pair of notes (e.g. Db/Gb), so the controls do not move when the drones are transposed
+      text-align: center;
+      white-space: nowrap;
+    }
+    .droneToggles {
+      display: flex;
+      gap: 3px;
+      span {
+        cursor: pointer;
+        font-size: 12px;
+        line-height: 16px;
+        text-align: center;
+        min-width: 18px;
+        padding: 0 3px;
+        color: #257aae;
+        border: 1px solid currentColor;
+        border-radius: 8px;
+        &:hover {
+          color: #80cfff;
+        }
+        &.off {
+          opacity: 0.3;
+        }
+      }
+    }
+  }
+
   .keySigControls {
     span.currentKeySig {
-      font-size: 45px;
+      font-size: 36px;
       text-align: right;
       padding-top: 10px;
     }
@@ -453,19 +556,23 @@ span.transposeDown,
 span.tempoDown,
 span.tuningDown,
 span.keySigDown,
+span.droneDown,
 span.transposeUp,
 span.tempoUp,
 span.tuningUp,
-span.keySigUp {
-  width: 32px;
-  height: 38px;
+span.keySigUp,
+span.droneUp {
+  width: 24px;
+  height: 29px;
+  background-size: contain !important;
   font-size: 0 !important;
 }
 
 span.transposeDown,
 span.tempoDown,
 span.tuningDown,
-span.keySigDown {
+span.keySigDown,
+span.droneDown {
   background: url("../images/content/up-arrow.svg") no-repeat;
   &:hover {
     background-image: url("../images/content/up-arrow-active.svg");
@@ -476,7 +583,8 @@ span.keySigDown {
 span.transposeUp,
 span.tempoUp,
 span.tuningUp,
-span.keySigUp {
+span.keySigUp,
+span.droneUp {
   background: url("../images/content/up-arrow.svg") no-repeat;
   &:hover {
     background-image: url("../images/content/up-arrow-active.svg");

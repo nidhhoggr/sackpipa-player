@@ -8,7 +8,13 @@ const { isNumber } = utils({from: "instrument"});
 export const DRONE_STEP_SECONDS = 2;
 export const DRONE_NOTE_SECONDS = 2.3;
 export const DRONE_VOLUME = 60; //of 127
+export const DRONE_TRANSPOSE_LIMIT = 12; //semitones up or down
 
+//The drones disabled, as a number with a bit for each (drone 1 is 1, drone 2 is 2), for the url
+export const disabledDronesToMask = (disabled = []) => _.uniq(disabled).reduce((mask, index) => mask + 2 ** index, 0);
+export const maskToDisabledDrones = (mask) => _.range(0, 8).filter((index) => Math.floor(mask / 2 ** index) % 2 === 1);
+
+const PITCH_CLASS_NAMES = ["C", "Db", "D", "Eb", "E", "F", "Gb", "G", "Ab", "A", "Bb", "B"];
 const NOTE_SEMITONES = {C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11};
 
 //The pitch (MIDI number) of a note named as abcjs names them: "E4" is 64 and "A3" is 57 (C4 is 60).
@@ -50,6 +56,8 @@ export default class Instrument {
     playableExtraNotesOptions = {}, //descriptions of how to play them, by tuning index
     dronesEnabled = [], //the notes of the drones, by tuning index, or an array for every tuning; ABC pitches ("E4")
     dronesOn = true, //whether the drones sound
+    droneTranspose = 0, //semitones the drones are moved up (or down, when negative)
+    disabledDrones = [], //the indexes of the drones that do not sound (0 is the first of the tuning's drones)
     pitchToNoteName, //utility function to do what it says
     midiProgram, //the General MIDI program (sound) the player plays this instrument with
     capabilities = {}, //what the instrument can do, so the player offers only that
@@ -65,6 +73,8 @@ export default class Instrument {
     this.playableExtraNotesOptionsByTuning = playableExtraNotesOptions;
     this.dronesEnabled = dronesEnabled;
     this.dronesOn = dronesOn;
+    this.droneTranspose = _.clamp(isNumber(droneTranspose) ? Math.round(droneTranspose) : 0, -DRONE_TRANSPOSE_LIMIT, DRONE_TRANSPOSE_LIMIT);
+    this.disabledDrones = [...disabledDrones];
     this.tuningKeyIndex = tuningKeyIndex;
     this.tuningKey = this.possibleTunings[tuningKeyIndex];
     this.pitchToNoteName = pitchToNoteName;
@@ -99,12 +109,29 @@ export default class Instrument {
     return _.isArray(notes) ? notes : [];
   }
 
-  //The drones of the current tuning, as { name, note, pitch, volume }. Empty when they are off.
+  //The drones of the current tuning, as { index, name, note, pitch, volume }, moved by droneTranspose.
+  //Empty when they are off; a disabled drone is left out.
   getDrones() {
     if (!this.dronesOn) return [];
     return this.getDroneNotes()
-      .map((note) => ({name: note, note, pitch: noteNameToPitch(note), volume: DRONE_VOLUME}))
-      .filter(({pitch}) => isNumber(pitch));
+      .map((note, index) => ({index, name: note, note, pitch: noteNameToPitch(note), volume: DRONE_VOLUME}))
+      .filter(({pitch}) => isNumber(pitch))
+      .filter(({index}) => !this.disabledDrones.includes(index))
+      .map((drone) => ({...drone, pitch: drone.pitch + this.droneTranspose}));
+  }
+
+  //The names of the notes the drones of the current tuning sound, moved by droneTranspose, without
+  //their octave ("E", "A"), whether or not a drone is disabled
+  getDroneNoteNames() {
+    return this.getDroneNotes()
+      .map(noteNameToPitch)
+      .filter(isNumber)
+      .map((pitch) => PITCH_CLASS_NAMES[(((pitch + this.droneTranspose) % 12) + 12) % 12]);
+  }
+
+  //How many drones the current tuning has, whether or not they are disabled
+  getDroneCount() {
+    return this.getDroneNotes().filter((note) => isNumber(noteNameToPitch(note))).length;
   }
 
   setDronesOn(on) {
