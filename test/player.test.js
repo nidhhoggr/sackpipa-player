@@ -906,7 +906,7 @@ describe("the plug controls", () => {
     expect(player.buttons[0].dataset.tooltip).toBe("Plug the chanter");
   });
 
-  test("the D/G and C/F chanters show both plugs, with a tooltip for each", () => {
+  test("the D/G and C/F chanters show both plugs, with a tooltip for each (bottom scallop first)", () => {
     ["D/G", "C/F"].forEach((tuningKey) => {
       const player = plugPlayer(tuningKey);
       player.updatePlugControls();
@@ -914,8 +914,8 @@ describe("the plug controls", () => {
       expect(player.domBinding.plugControls.style.display).toBe("");
       expect(first.style.display).toBe("");
       expect(second.style.display).toBe("");
-      expect(first.dataset.tooltip).toBe("Unplug the first plug of the chanter");
-      expect(second.dataset.tooltip).toBe("Plug the second plug of the chanter");
+      expect(first.dataset.tooltip).toBe("Unplug the bottom plug of the chanter");
+      expect(second.dataset.tooltip).toBe("Plug the top plug of the chanter");
     });
   });
 

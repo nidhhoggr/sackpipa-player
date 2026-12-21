@@ -869,7 +869,8 @@ ABCPlayer.prototype.updatePlugControls = function updatePlugControls() {
     if (!plug) return;
     el.classList.toggle("plugged", !!plug.plugged);
     //the tooltips (see tooltipify) read data-tooltip each time they show, so they follow the state
-    const which = plugs.length > 1 ? ["first", "second"][plug.index] || `plug ${plug.index + 1}` : "";
+    //the plugs are the scallops of the chanter, from the bottom one up
+    const which = plugs.length > 1 ? ["bottom", "top"][plug.index] || `${plug.index + 1}th` : "";
     el.dataset.tooltip = `${plug.plugged ? "Unplug" : "Plug"} the ${which ? `${which} plug of the ` : ""}chanter`;
   });
 };
