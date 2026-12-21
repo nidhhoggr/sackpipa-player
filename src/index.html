@@ -56,61 +56,65 @@
             </div>
           </div>
         </div>
-        <div class="transposition">
-          <span class="title">Transposition</span>
-          <div class="controls">
-            <div class="buttons">
-              <span class="transposeUp" data-tooltip="Raise the transposition a semitone">&#8679;</span>
-              <span class="transposeDown" data-tooltip="Lower the transposition a semitone">&#8681;</span>
+        <div class="controlGroup controlGroupSettings">
+          <div class="transposition">
+            <span class="title">Transposition</span>
+            <div class="controls">
+              <div class="buttons">
+                <span class="transposeUp" data-tooltip="Raise the transposition a semitone">&#8679;</span>
+                <span class="transposeDown" data-tooltip="Lower the transposition a semitone">&#8681;</span>
+              </div>
+              <span class="currentTransposition"></span>
+              <span class="unsetUrlTransposition  removal-indicator">&#8855;</span>
             </div>
-            <span class="currentTransposition"></span>
-            <span class="unsetUrlTransposition  removal-indicator">&#8855;</span>
           </div>
-        </div>
-        <div class="tempo">
-          <span class="title">Tempo</span>
-          <div class="controls">
-            <div class="buttons">
-              <span class="tempoUp" data-tooltip="Faster">&#8679;</span>
-              <span class="tempoDown" data-tooltip="Slower">&#8681;</span>
+          <div class="tempo">
+            <span class="title">Tempo</span>
+            <div class="controls">
+              <div class="buttons">
+                <span class="tempoUp" data-tooltip="Faster">&#8679;</span>
+                <span class="tempoDown" data-tooltip="Slower">&#8681;</span>
+              </div>
+              <span class="currentTempo" data-tooltip="Drag or scroll to change the tempo"></span>
+              <span class="unsetUrlTempo removal-indicator">&#8855;</span>
             </div>
-            <span class="currentTempo"></span>
-            <span class="unsetUrlTempo removal-indicator">&#8855;</span>
           </div>
-        </div>
-        <div class="tuningControls">
-          <span class="title">Chanter</span>
-          <div class="controls">
-            <div class="buttons">
-              <span class="tuningUp" data-tooltip="Raise the chanter tuning">&#8679;</span>
-              <span class="tuningDown" data-tooltip="Lower the chanter tuning">&#8681;</span>
-            </div>
-            <span class="currentTuning"></span>
-            <span class="unsetUrlTuning removal-indicator">&#8855;</span>
-          </div>
-        </div>
-        <div class="plugControls">
-          <span class="title">Plugs</span>
-          <div class="controls">
-            <div class="holes">
-              <span class="plug" data-plug="0" data-tooltip="Plug the chanter"></span>
-              <span class="plug" data-plug="1" data-tooltip="Plug the chanter"></span>
+          <div class="tuningControls">
+            <span class="title">Chanter</span>
+            <div class="controls">
+              <div class="buttons">
+                <span class="tuningUp" data-tooltip="Raise the chanter tuning">&#8679;</span>
+                <span class="tuningDown" data-tooltip="Lower the chanter tuning">&#8681;</span>
+              </div>
+              <span class="currentTuning"></span>
+              <span class="unsetUrlTuning removal-indicator">&#8855;</span>
             </div>
           </div>
         </div>
-        <div class="droneControls">
-          <span class="title">Drones</span>
-          <div class="controls">
-            <div class="buttons">
-              <span class="droneUp" data-tooltip="Raise the drones a semitone">&#8679;</span>
-              <span class="droneDown" data-tooltip="Lower the drones a semitone">&#8681;</span>
+        <div class="controlGroup controlGroupInstrument">
+          <div class="plugControls">
+            <span class="title">Plugs</span>
+            <div class="controls">
+              <div class="holes">
+                <span class="plug" data-plug="0" data-tooltip="Plug the chanter"></span>
+                <span class="plug" data-plug="1" data-tooltip="Plug the chanter"></span>
+              </div>
             </div>
-            <div class="droneNotes">
-              <span class="currentDroneTranspose"></span>
-              <div class="droneToggles">
-                <span class="dronesToggle" data-tooltip="Turn off all the drones">All</span>
-                <span class="droneToggle1" data-tooltip="Turn off drone 1">1</span>
-                <span class="droneToggle2" data-tooltip="Turn off drone 2">2</span>
+          </div>
+          <div class="droneControls">
+            <span class="title">Drones</span>
+            <div class="controls">
+              <div class="buttons">
+                <span class="droneUp" data-tooltip="Raise the drones a semitone">&#8679;</span>
+                <span class="droneDown" data-tooltip="Lower the drones a semitone">&#8681;</span>
+              </div>
+              <div class="droneNotes">
+                <span class="currentDroneTranspose"></span>
+                <div class="droneToggles">
+                  <span class="dronesToggle" data-tooltip="Turn off all the drones">All</span>
+                  <span class="droneToggle1" data-tooltip="Turn off drone 1">1</span>
+                  <span class="droneToggle2" data-tooltip="Turn off drone 2">2</span>
+                </div>
               </div>
             </div>
           </div>

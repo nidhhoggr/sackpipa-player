@@ -957,3 +957,132 @@ describe("the note scroller and page scrolling", () => {
     expect(player.disableScrolling).not.toHaveBeenCalled();
   });
 });
+
+describe("changing the tempo quickly", () => {
+  function tempoPlayer() {
+    jest.useFakeTimers();
+    const player = makePlayer();
+    player.tempo = 99;
+    player.setTempo = jest.fn();
+    player.domBinding = { currentTempo: { innerText: "" } };
+    return player;
+  }
+  afterEach(() => jest.useRealTimers());
+
+  test("each step shows at once, and the tune is set once the steps pause", () => {
+    const player = tempoPlayer();
+    player.tempoUp();
+    player.tempoUp();
+    player.tempoUp(5);
+    expect(player.domBinding.currentTempo.innerText).toBe(106);
+    expect(player.setTempo).not.toHaveBeenCalled();
+    jest.advanceTimersByTime(250);
+    expect(player.setTempo).toHaveBeenCalledTimes(1);
+    expect(player.tempo).toBe(106);
+    expect(player.setTempo).toHaveBeenCalledWith(undefined, { from: 99 });
+  });
+
+  test("stays within the limits", () => {
+    const player = tempoPlayer();
+    const { min, max } = player.playerOptions.tempoLimits;
+    player.tempoUp(1000);
+    expect(player.domBinding.currentTempo.innerText).toBe(max);
+    player.tempoDown(1000);
+    expect(player.domBinding.currentTempo.innerText).toBe(min);
+  });
+
+  test("going back to where it started sets nothing", () => {
+    const player = tempoPlayer();
+    player.tempoUp(3);
+    player.tempoDown(3);
+    jest.advanceTimersByTime(1000);
+    expect(player.setTempo).not.toHaveBeenCalled();
+    expect(player.tempo).toBe(99);
+  });
+
+  test("a step at the limit does nothing", () => {
+    const player = tempoPlayer();
+    player.tempo = player.playerOptions.tempoLimits.max;
+    player.tempoUp();
+    jest.advanceTimersByTime(1000);
+    expect(player.setTempo).not.toHaveBeenCalled();
+  });
+
+  describe("on the number", () => {
+    function scrubPlayer() {
+      const player = tempoPlayer();
+      const handlers = {};
+      player.domBinding.currentTempo.addEventListener = (name, fn) => { handlers[name] = fn; };
+      player.bindTempoScrub();
+      return { player, handlers };
+    }
+
+    test("dragging up raises it and releasing sets it straight away", () => {
+      const { player, handlers } = scrubPlayer();
+      handlers.pointerdown({ clientY: 300 });
+      handlers.pointermove({ clientY: 270 });
+      expect(player.domBinding.currentTempo.innerText).toBe(109);
+      expect(player.setTempo).not.toHaveBeenCalled();
+      handlers.pointerup({});
+      expect(player.setTempo).toHaveBeenCalledTimes(1);
+      expect(player.tempo).toBe(109);
+    });
+
+    test("dragging down lowers it, from where the drag started", () => {
+      const { player, handlers } = scrubPlayer();
+      handlers.pointerdown({ clientY: 300 });
+      handlers.pointermove({ clientY: 330 });
+      handlers.pointermove({ clientY: 309 });
+      expect(player.domBinding.currentTempo.innerText).toBe(96);
+    });
+
+    test("moving the pointer without pressing does nothing", () => {
+      const { player, handlers } = scrubPlayer();
+      handlers.pointermove({ clientY: 10 });
+      expect(player.domBinding.currentTempo.innerText).toBe("");
+    });
+
+    test("the wheel changes it by one, or by five with shift, and does not scroll the page", () => {
+      const { player, handlers } = scrubPlayer();
+      const preventDefault = jest.fn();
+      handlers.wheel({ deltaY: -100, preventDefault });
+      handlers.wheel({ deltaY: 100, shiftKey: true, preventDefault });
+      expect(player.domBinding.currentTempo.innerText).toBe(95);
+      expect(preventDefault).toHaveBeenCalledTimes(2);
+      jest.advanceTimersByTime(250);
+      expect(player.setTempo).toHaveBeenCalledTimes(1);
+    });
+  });
+});
+
+describe("the loading screen", () => {
+  beforeEach(() => jest.useFakeTimers());
+  afterEach(() => {
+    jest.useRealTimers();
+    delete global.document;
+  });
+
+  function screenPlayer() {
+    const player = makePlayer();
+    player.isEnabled.disableDurationalMargins = true; //so settingTuneFinish touches nothing else
+    global.document = { querySelector: jest.fn(() => ({ style: {} })) };
+    return player;
+  }
+
+  test("a tempo change does not bring it up, so the mouse keeps working", () => {
+    const player = screenPlayer();
+    player.isTuneChangeQuiet = true;
+    player.settingTuneStart(0);
+    player.settingTuneFinish();
+    jest.advanceTimersByTime(2000);
+    expect(global.document.querySelector).not.toHaveBeenCalled();
+  });
+
+  test("any other change does", () => {
+    const player = screenPlayer();
+    player.isTuneChangeQuiet = false;
+    player.settingTuneStart(0);
+    jest.advanceTimersByTime(200);
+    expect(global.document.querySelector).toHaveBeenCalledWith(".preloader");
+  });
+});

@@ -625,6 +625,8 @@ ABCPlayer.prototype.load = function() {
       }
     });
 
+    this.bindTempoScrub();
+
     //one handler for all the plugs: each button says which plug it is
     this.domBinding.plugControls?.addEventListener("click", (e) => {
       const button = e.target?.closest?.("[data-plug]");
@@ -1335,20 +1337,68 @@ ABCPlayer.prototype.transposeDown = function() {
   }
 };
 
+//The tempo changes quickly (a held arrow, dragging or scrolling the number) but every change re-renders the
+//whole tune. So the number follows each step at once and the tune is only re-rendered once the changes pause.
+const TEMPO_COMMIT_MS = 250;
+const TEMPO_DRAG_PX_PER_STEP = 3;
+
+ABCPlayer.prototype.previewTempo = function previewTempo(next) {
+  const { min, max } = this.playerOptions.tempoLimits;
+  const tempo = Math.min(max, Math.max(min, Math.round(next)));
+  if (tempo === (this.pendingTempo ?? this.tempo)) return;
+  if (this.pendingTempo === undefined) this.pendingTempoFrom = this.tempo;
+  this.pendingTempo = tempo;
+  if (this.domBinding?.currentTempo) this.domBinding.currentTempo.innerText = tempo;
+  clearTimeout(this.tempoCommitTimer);
+  this.tempoCommitTimer = setTimeout(() => this.commitTempo(), TEMPO_COMMIT_MS);
+};
+
+ABCPlayer.prototype.commitTempo = function commitTempo() {
+  clearTimeout(this.tempoCommitTimer);
+  if (this.pendingTempo === undefined) return;
+  const tempo = this.pendingTempo;
+  const from = this.pendingTempoFrom;
+  this.pendingTempo = undefined;
+  this.pendingTempoFrom = undefined;
+  if (tempo === this.tempo) return;
+  this.tempo = tempo;
+  this.setTempo(undefined, {from});
+};
+
 ABCPlayer.prototype.tempoUp = function(by = 1) {
-  if ((this.tempo + by) <= this.playerOptions.tempoLimits.max) {
-    const from = this.tempo;
-    this.tempo += by;
-    this.setTempo(undefined, {from});
-  }
+  this.previewTempo((this.pendingTempo ?? this.tempo) + by);
 };
 
 ABCPlayer.prototype.tempoDown = function(by = 1) {
-  if ((this.tempo - by) >= this.playerOptions.tempoLimits.min) {
-    const from = this.tempo;
-    this.tempo -= by;
-    this.setTempo(undefined, {from});
-  }
+  this.previewTempo((this.pendingTempo ?? this.tempo) - by);
+};
+
+//Drag the number up or down, or scroll over it, to change the tempo.
+ABCPlayer.prototype.bindTempoScrub = function bindTempoScrub() {
+  const el = this.domBinding.currentTempo;
+  if (!el?.addEventListener) return;
+  let drag = null;
+  el.addEventListener("pointerdown", (e) => {
+    el.setPointerCapture?.(e.pointerId);
+    drag = {y: e.clientY, tempo: this.pendingTempo ?? this.tempo};
+    e.preventDefault?.();
+  });
+  el.addEventListener("pointermove", (e) => {
+    if (!drag) return;
+    this.previewTempo(drag.tempo + Math.round((drag.y - e.clientY) / TEMPO_DRAG_PX_PER_STEP));
+  });
+  const end = () => {
+    if (!drag) return;
+    drag = null;
+    this.commitTempo();
+  };
+  el.addEventListener("pointerup", end);
+  el.addEventListener("pointercancel", end);
+  el.addEventListener("wheel", (e) => {
+    e.preventDefault?.();
+    const step = e.shiftKey ? 5 : 1;
+    this.previewTempo((this.pendingTempo ?? this.tempo) + (e.deltaY < 0 ? step : -step));
+  }, {passive: false});
 };
 
 //Both wrap around the list of tunings. (tuningDown used to pass an out-of-range
@@ -1539,12 +1589,16 @@ const fadeEffect = ({fadeIn} = {}) => {
   }, 100);
 };
 
+//A tempo change re-renders the same tune, so it does not cover the page with the loading screen. That
+//screen blocks the mouse for about a second, which made it impossible to keep changing the tempo.
 ABCPlayer.prototype.settingTuneStart = function settingTuneStart(tuneIndex) {
+  if (this.isTuneChangeQuiet) return;
   fadeEffect({fadeIn: true});
 };
 
 ABCPlayer.prototype.settingTuneFinish = function settingTuneFinish() {
   if (!this.isEnabled.disableDurationalMargins) this.enableDurationalMargins();
+  if (this.isTuneChangeQuiet) return;
   fadeEffect();
 };
 
@@ -1557,6 +1611,7 @@ ABCPlayer.prototype.setTune = function setTune({
     calledFrom = null//string: description of the calling function
   }) {
   return new Promise((resolve, reject) => {
+    this.isTuneChangeQuiet = calledFrom === "tempo";
     this.settingTuneStart(this.currentTuneIndex);
     if (!currentSong) {
       this.currentSong = this.songs.loadSong({songIndex: this.currentTuneIndex});
