@@ -238,6 +238,51 @@ describe("transposing and disabling drones", () => {
   });
 });
 
+describe("the extra drone", () => {
+  const make = (options = {}) => new Whistle({ dronesEnabled: ["D4", "G3"], ...options });
+  const extra = (inst) => inst.getDrones().find((d) => d.extra);
+
+  test("it is off unless it is asked for, and then it starts on the bass drone's note", () => {
+    expect(make().extraDroneOn).toBe(false);
+    expect(extra(make())).toBeUndefined();
+    expect(make().getDrones()).toHaveLength(2);
+    expect(extra(make({ extraDroneOn: true }))).toMatchObject({ pitch: 55, index: 2 });
+    expect(make({ extraDroneOn: true }).getExtraDroneNoteName()).toBe("G");
+  });
+
+  test("it moves on its own: the other drones do not follow it, and it does not follow them", () => {
+    const inst = make({ extraDroneOn: true, extraDroneTranspose: 3, droneTranspose: -2 });
+    expect(inst.getDrones().map((d) => d.pitch)).toEqual([60, 53, 58]);
+    expect(inst.getExtraDroneNoteName()).toBe("Bb");
+  });
+
+  test("it is not switched off with the others, nor by all of them being off", () => {
+    expect(make({ extraDroneOn: true, disabledDrones: [0, 1] }).getDrones().map((d) => d.pitch)).toEqual([55]);
+    expect(make({ extraDroneOn: true, dronesOn: false }).getDrones().map((d) => d.pitch)).toEqual([55]);
+  });
+
+  test("muted, it is silent but still on", () => {
+    const inst = make({ extraDroneOn: true, extraDroneMuted: true });
+    expect(extra(inst)).toBeUndefined();
+    expect(inst.getDrones()).toHaveLength(2);
+    expect(inst.extraDroneOn).toBe(true);
+  });
+
+  test("its transposition is rounded and stays within the limit", () => {
+    expect(make({ extraDroneTranspose: 30 }).extraDroneTranspose).toBe(DRONE_TRANSPOSE_LIMIT);
+    expect(make({ extraDroneTranspose: -30 }).extraDroneTranspose).toBe(-DRONE_TRANSPOSE_LIMIT);
+    expect(make({ extraDroneTranspose: "x" }).extraDroneTranspose).toBe(0);
+  });
+
+  test("the sequence gets it as a track of its own", () => {
+    const sequence = { totalDuration: 1, tracks: [[]] };
+    make({ extraDroneOn: true, extraDroneTranspose: 2, disabledDrones: [0, 1] })
+      .addDronesToSequence({ sequence, secondsPerWholeNote: 2, program: 109 });
+    expect(sequence.tracks).toHaveLength(2);
+    expect(sequence.tracks[1].find((e) => e.cmd === "note").pitch).toBe(57);
+  });
+});
+
 describe("the names of the drones", () => {
   const names = (options) => new Whistle({ dronesEnabled: ["E4", "A3"], ...options }).getDroneNoteNames();
 

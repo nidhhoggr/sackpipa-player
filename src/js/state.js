@@ -83,6 +83,9 @@ StateManagement.prototype.onAssessState = function onAssessState({playerInstance
       stateArray.push(["dro", instrumentOptions?.dronesOn === false ? 0 : 1]);
       stateArray.push(["drd", disabledDronesToMask(instrumentOptions?.disabledDrones)]);
       stateArray.push(["drt", isNumber(instrumentOptions?.droneTranspose) ? instrumentOptions.droneTranspose : 0]);
+      stateArray.push(["dre", instrumentOptions?.extraDroneOn ? 1 : 0]);
+      stateArray.push(["drm", instrumentOptions?.extraDroneMuted ? 1 : 0]);
+      stateArray.push(["drx", isNumber(instrumentOptions?.extraDroneTranspose) ? instrumentOptions.extraDroneTranspose : 0]);
     }
     if (isPositiveNumber(errorReloadCount)) {
       const errReload = parseInt(errorReloadCount, 10);
