@@ -49,7 +49,12 @@ function ABCPlayer({
   //back into the shared config
   this.instrumentOptions = {...options.instrument, pitchToNoteName: abcjs.synth.pitchToNoteName};
   this.hpsOptions = options.hps;
-  this.hpsOptions.disableScrolling = this.disableScrolling.bind(this);
+  //the note scroller calls this every time it (re)initialises, which is after each song has loaded.
+  //In page view the page has to stay scrollable, or a song that finishes loading after the page view
+  //was switched back on leaves the page locked until something else enables scrolling again
+  this.hpsOptions.disableScrolling = () => {
+    if (!this.isEnabled.pageView) this.disableScrolling();
+  };
 
   this.currentTuneIndex = 0;
   this.transposition = 0;

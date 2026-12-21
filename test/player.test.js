@@ -939,3 +939,21 @@ describe("the plug controls", () => {
     expect(player.instrument.getPlugSlots().map(({ param }) => param)).toEqual(["fgp", "sgp"]);
   });
 });
+
+describe("the note scroller and page scrolling", () => {
+  test("initialising the scroller turns scrolling off, outside page view", () => {
+    const player = makePlayer();
+    player.disableScrolling = jest.fn();
+    player.isEnabled.pageView = false;
+    player.hpsOptions.disableScrolling();
+    expect(player.disableScrolling).toHaveBeenCalledTimes(1);
+  });
+
+  test("initialising the scroller leaves scrolling alone in page view, so a song that loads late does not lock the page", () => {
+    const player = makePlayer();
+    player.disableScrolling = jest.fn();
+    player.isEnabled.pageView = true;
+    player.hpsOptions.disableScrolling();
+    expect(player.disableScrolling).not.toHaveBeenCalled();
+  });
+});
