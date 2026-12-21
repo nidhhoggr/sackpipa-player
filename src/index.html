@@ -24,7 +24,20 @@
             </div>
           </div>
           <select class="currentSong"></select>
-          <span class="currentBeat"></span>
+          <div class="beatAndKey">
+            <span class="currentBeat">Beat <span class="fraction"><span class="numerator" style="width:5ch">0</span><span class="denominator">0</span></span></span>
+            <span class="timeSignature">Time <span class="fraction"><span class="numerator">0</span><span class="denominator">0</span></span></span>
+            <div class="keySigControls">
+              <span class="title">Key Signature</span>
+              <div class="controls">
+                <div class="buttons">
+                  <span class="keySigUp" data-tooltip="Key signature (coming soon)">&#8679;</span>
+                  <span class="keySigDown" data-tooltip="Key signature (coming soon)">&#8681;</span>
+                </div>
+                <span class="currentKeySig"></span>
+              </div>
+            </div>
+          </div>
           <div class="controls">
             <div class="buttons">
               <span class="enableMobileView" data-tooltip="Request Mobile"></span>
@@ -47,8 +60,8 @@
           <span class="title">Transposition</span>
           <div class="controls">
             <div class="buttons">
-              <span class="transposeUp">&#8679;</span>
-              <span class="transposeDown">&#8681;</span>
+              <span class="transposeUp" data-tooltip="Raise the transposition a semitone">&#8679;</span>
+              <span class="transposeDown" data-tooltip="Lower the transposition a semitone">&#8681;</span>
             </div>
             <span class="currentTransposition"></span>
             <span class="unsetUrlTransposition  removal-indicator">&#8855;</span>
@@ -58,8 +71,8 @@
           <span class="title">Tempo</span>
           <div class="controls">
             <div class="buttons">
-              <span class="tempoUp">&#8679;</span>
-              <span class="tempoDown">&#8681;</span>
+              <span class="tempoUp" data-tooltip="Faster">&#8679;</span>
+              <span class="tempoDown" data-tooltip="Slower">&#8681;</span>
             </div>
             <span class="currentTempo"></span>
             <span class="unsetUrlTempo removal-indicator">&#8855;</span>
@@ -69,25 +82,32 @@
           <span class="title">Chanter</span>
           <div class="controls">
             <div class="buttons">
-              <span class="tuningUp">&#8679;</span>
-              <span class="tuningDown">&#8681;</span>
+              <span class="tuningUp" data-tooltip="Raise the chanter tuning">&#8679;</span>
+              <span class="tuningDown" data-tooltip="Lower the chanter tuning">&#8681;</span>
             </div>
             <span class="currentTuning"></span>
             <span class="unsetUrlTuning removal-indicator">&#8855;</span>
             <div class="holes">
-              <span class="firstGroup"></span>
-              <span class="secondGroup"></span>
+              <span class="firstGroup" data-tooltip="Plug the chanter"></span>
+              <span class="secondGroup" data-tooltip="Plug the chanter"></span>
             </div>
           </div>
         </div>
-        <div class="keySigControls">
-          <span class="title">Key Signature</span>
+        <div class="droneControls">
+          <span class="title">Drones</span>
           <div class="controls">
-            <div class="buttons" title="coming soon">
-              <span class="keySigUp">&#8679;</span>
-              <span class="keySigDown">&#8681;</span>
+            <div class="buttons">
+              <span class="droneUp" data-tooltip="Raise the drones a semitone">&#8679;</span>
+              <span class="droneDown" data-tooltip="Lower the drones a semitone">&#8681;</span>
             </div>
-            <span class="currentKeySig"></span>
+            <div class="droneNotes">
+              <span class="currentDroneTranspose"></span>
+              <div class="droneToggles">
+                <span class="dronesToggle" data-tooltip="Turn off all the drones">All</span>
+                <span class="droneToggle1" data-tooltip="Turn off drone 1">1</span>
+                <span class="droneToggle2" data-tooltip="Turn off drone 2">2</span>
+              </div>
+            </div>
           </div>
         </div>
       </div>

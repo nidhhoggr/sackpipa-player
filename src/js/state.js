@@ -1,5 +1,6 @@
 import config from "config";
 import utils from "./utils";
+import { disabledDronesToMask } from "./instruments/base";
 
 const {
   isNumber,
@@ -78,6 +79,11 @@ StateManagement.prototype.onAssessState = function onAssessState({playerInstance
     if (instrument?.capabilities?.pluggableGroups) {
       stateArray.push(["fgp", instrumentOptions?.isFirstGroupPlugged ? 1 : 0]);
       stateArray.push(["sgp", instrumentOptions?.isSecondGroupPlugged ? 1 : 0]);
+    }
+    if (instrument?.capabilities?.drones) {
+      stateArray.push(["dro", instrumentOptions?.dronesOn === false ? 0 : 1]);
+      stateArray.push(["drd", disabledDronesToMask(instrumentOptions?.disabledDrones)]);
+      stateArray.push(["drt", isNumber(instrumentOptions?.droneTranspose) ? instrumentOptions.droneTranspose : 0]);
     }
     if (isPositiveNumber(errorReloadCount)) {
       const errReload = parseInt(errorReloadCount, 10);
