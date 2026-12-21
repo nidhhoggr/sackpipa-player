@@ -980,3 +980,16 @@ span.extraDroneUp {
     margin: 0px auto;
   }
 }
+
+//Text for search engines and screen readers, kept out of the layout
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
