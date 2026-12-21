@@ -76,10 +76,9 @@ StateManagement.prototype.onAssessState = function onAssessState({playerInstance
 
     stateArray.push(["drs", isEnabled?.disableRepeatingSegments ? 1 : 0]);
     stateArray.push(["ddm", isEnabled?.disableDurationalMargins ? 1 : 0]);
-    if (instrument?.capabilities?.pluggableGroups) {
-      stateArray.push(["fgp", instrumentOptions?.isFirstGroupPlugged ? 1 : 0]);
-      stateArray.push(["sgp", instrumentOptions?.isSecondGroupPlugged ? 1 : 0]);
-    }
+    (instrument?.getPlugSlots?.() || []).forEach(({ param, plugged }) => {
+      stateArray.push([param, plugged ? 1 : 0]);
+    });
     if (instrument?.capabilities?.drones) {
       stateArray.push(["dro", instrumentOptions?.dronesOn === false ? 0 : 1]);
       stateArray.push(["drd", disabledDronesToMask(instrumentOptions?.disabledDrones)]);

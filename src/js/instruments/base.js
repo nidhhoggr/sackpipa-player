@@ -85,6 +85,25 @@ export default class Instrument {
     };
   }
 
+  //The plugs of an instrument, for the player's Plugs controls. An instrument without any
+  //has nothing to write. A slot is { index, param, plugged }: `param` is the name of the URL and
+  //song parameter that carries whether it is plugged (so that links keep working).
+  // eslint-disable-next-line class-methods-use-this
+  getPlugSlots() {
+    return [];
+  }
+
+  //The slots that can be toggled now; the tuning can decide which ones apply
+  getPlugs() {
+    return this.getPlugSlots();
+  }
+
+  //The instrument options that plug (or unplug) the slot at `index`
+  // eslint-disable-next-line class-methods-use-this
+  getPlugOptions(index, plugged) {
+    return {};
+  }
+
   //for the end of a subclass's constructor, once its fields are set
   init() {
     this.loadExtraNotes();

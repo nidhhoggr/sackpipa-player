@@ -85,8 +85,6 @@ function ABCPlayer({
     "unsetUrlTempo",
     "unsetUrlTransposition",
     "unsetUrlTuning",
-    "firstGroup",
-    "secondGroup",
     "droneUp",
     "droneDown",
     "dronesToggle",
@@ -120,6 +118,7 @@ function ABCPlayer({
     "currentSong",
     "currentBeat",
     "timeSignature",
+    "plugControls",
     "currentTuning",
     "currentDroneTranspose",
     "droneControls",
@@ -138,8 +137,8 @@ function ABCPlayer({
     "ctp", //currentTransposition
     "ct", //currentTempo
     "cni", //currentNoteIndex
-    "fgp", //firstGroupPlugged
-    "sgp", //SecondGroupPlugged,
+    "fgp", //the first plug's parameter (see the instrument's getPlugSlots)
+    "sgp", //the second plug's
     "erc", //error reload count,
     "imb", //isMobileBuild,
     "pve", //pageViewEnabled
@@ -621,6 +620,12 @@ ABCPlayer.prototype.load = function() {
       }
     });
 
+    //one handler for all the plugs: each button says which plug it is
+    this.domBinding.plugControls?.addEventListener("click", (e) => {
+      const button = e.target?.closest?.("[data-plug]");
+      if (button) this.togglePlug(parseInt(button.dataset.plug, 10));
+    });
+
     this.clientParamNames.map((clientParamName) => {
       let paramValue = location_getParameterByName(clientParamName);
       if (!paramValue) {
@@ -843,8 +848,35 @@ ABCPlayer.prototype.dronesToggle = function dronesToggle() {
   this.instrumentReload({dronesOn: true, disabledDrones: allOn ? indexes : []});
 };
 
-ABCPlayer.prototype.hasPluggableGroups = function hasPluggableGroups() {
-  return !!this.instrument?.capabilities?.pluggableGroups;
+ABCPlayer.prototype.getPlugs = function getPlugs() {
+  return this.instrument?.getPlugs?.() || [];
+};
+
+ABCPlayer.prototype.hasPlugs = function hasPlugs() {
+  return this.getPlugs().length > 0;
+};
+
+//Shows the plugs the instrument has (for its tuning), and which are plugged. The buttons are the
+//elements with a data-plug (the plug's index) in the plugControls.
+ABCPlayer.prototype.updatePlugControls = function updatePlugControls() {
+  const container = this.domBinding?.plugControls;
+  if (!container) return;
+  const plugs = this.getPlugs();
+  container.style.display = plugs.length ? "" : "none";
+  container.querySelectorAll("[data-plug]").forEach((el) => {
+    const plug = plugs.find(({ index }) => index === parseInt(el.dataset.plug, 10));
+    el.style.display = plug ? "" : "none";
+    if (!plug) return;
+    el.classList.toggle("plugged", !!plug.plugged);
+    //the tooltips (see tooltipify) read data-tooltip each time they show, so they follow the state
+    el.dataset.tooltip = plug.plugged ? "Unplug the chanter" : "Plug the chanter";
+  });
+};
+
+ABCPlayer.prototype.togglePlug = function togglePlug(index) {
+  const plug = this.getPlugs().find((p) => p.index === index);
+  if (!plug) return;
+  this.instrumentReload(this.instrument.getPlugOptions(index, !plug.plugged));
 };
 
 //`skipUpdate` and `tuning` are instructions for this call, not instrument state, so they are
@@ -854,29 +886,7 @@ ABCPlayer.prototype.instrumentReload = function(options = {}) {
   Object.assign(this.instrumentOptions, instrumentOptions);
   this.instrument = new this.ioc.Instrument(this.instrumentOptions);
   this.applyInstrument();
-  if (!this.hasPluggableGroups()) {
-    this.domBinding.firstGroup.hide();
-    this.domBinding.secondGroup.hide();
-  }
-  else {
-    if (!this.instrument.isFirstGroupPlugged) {
-      this.domBinding.firstGroup.classList.remove("plugged");
-    }
-    else {
-      updateClasses(this.domBinding, "firstGroup", ["plugged"]);
-    }
-    if (!this.instrument.isSecondGroupPlugged) {
-      this.domBinding.secondGroup.classList.remove("plugged");
-    }
-    else {
-      updateClasses(this.domBinding, "secondGroup", ["plugged"]);
-    }
-    //the tooltips (see tooltipify) read data-tooltip each time they show, so they follow the state
-    [["firstGroup", this.instrument.isFirstGroupPlugged], ["secondGroup", this.instrument.isSecondGroupPlugged]].forEach(([name, plugged]) => {
-      const el = this.domBinding[name];
-      if (el?.dataset) el.dataset.tooltip = plugged ? "Unplug the chanter" : "Plug the chanter";
-    });
-  }
+  this.updatePlugControls();
   this.updateDroneControls();
   if (skipUpdate) return;
   this._updateTuning();
@@ -971,15 +981,13 @@ ABCPlayer.prototype.evaluateClientParams = function() {
     toSet.currentTuneIndex = clientParam;
   }
 
-  clientParam = parseInt(this.clientParams.fgp, 10);
-  if (isNumber(clientParam) && this.hasPluggableGroups()) {
-    toSet["instrumentOptions.isFirstGroupPlugged"] = !(clientParam === 0);
-  }
-
-  clientParam = parseInt(this.clientParams.sgp, 10);
-  if (isNumber(clientParam) && this.hasPluggableGroups()) {
-    toSet["instrumentOptions.isSecondGroupPlugged"] = !(clientParam === 0);
-  }
+  //the plugs: each has its own parameter (e.g. fgp), and false (=0) is a value to restore
+  const plugOptions = {};
+  (this.instrument?.getPlugSlots?.() || []).forEach(({ index, param }) => {
+    const plugParam = parseInt(this.clientParams[param], 10);
+    if (isNumber(plugParam)) Object.assign(plugOptions, this.instrument.getPlugOptions(index, plugParam !== 0));
+  });
+  if (Object.keys(plugOptions).length) toSet.plugOptions = plugOptions;
 
   clientParam = parseInt(this.clientParams.dro, 10);
   if (isNumber(clientParam) && this.hasDrones()) {
@@ -1053,13 +1061,7 @@ ABCPlayer.prototype.evaluateClientParams = function() {
 };
 
 ABCPlayer.prototype.processClientParams = function(toSet) {
-  //these are booleans, so test for presence: false (fgp=0, sgp=0) is a value to restore
-  if ("instrumentOptions.isFirstGroupPlugged" in toSet) {
-    this.instrumentOptions.isFirstGroupPlugged = toSet["instrumentOptions.isFirstGroupPlugged"];
-  }
-  if ("instrumentOptions.isSecondGroupPlugged" in toSet) {
-    this.instrumentOptions.isSecondGroupPlugged = toSet["instrumentOptions.isSecondGroupPlugged"];
-  }
+  if (toSet.plugOptions) Object.assign(this.instrumentOptions, toSet.plugOptions);
   ["dronesOn", "disabledDrones", "droneTranspose"].forEach((name) => {
     if (`instrumentOptions.${name}` in toSet) this.instrumentOptions[name] = toSet[`instrumentOptions.${name}`];
   });
@@ -1254,9 +1256,11 @@ ABCPlayer.prototype.stop = function(args = {}) {
   this.synthControl?.stop?.();
   this.showBeat(0);
   if (args.changeSong) {
+    //a song starts with the plugs out, unless it says otherwise
+    const unplugged = (this.instrument?.getPlugSlots?.() || [])
+      .reduce((options, { index }) => ({ ...options, ...this.instrument.getPlugOptions(index, false) }), {});
     this.instrumentReload({
-      isFirstGroupPlugged: false,
-      isSecondGroupPlugged: false,
+      ...unplugged,
       skipUpdate: true,
     });
     this.transposition = 0;
@@ -1373,21 +1377,7 @@ ABCPlayer.prototype._updateTuning = function updateTuning(tuningKeyIndex = 0, {f
     },
     onSuccess: () => {
       debug(`Updated the tuning to ${tuningKeyIndex}`);
-      if (!this.hasPluggableGroups()) {
-        this.domBinding.firstGroup.hide();
-        this.domBinding.secondGroup.hide();
-      }
-      else if ((tuningKeyIndex % possibleTunings.length) === 0) {
-        this.domBinding.secondGroup.hide();
-
-        //@TODO get plugged holes working
-        this.domBinding.firstGroup.show();
-      }
-      else {
-        //@TODO get plugged holes working
-        this.domBinding.firstGroup.hide();
-        this.domBinding.secondGroup.hide();
-      }
+      this.updatePlugControls();
       if (isNumber(tuningKeyIndex) && tuningKeyIndex === this.currentSong?.original?.tuning) {
         delete this.onUnsetClientParamTuning;
         this.domBinding.unsetUrlTuning.hide();
@@ -1422,20 +1412,6 @@ ABCPlayer.prototype.unsetUrlTuning = function() {
   this.domBinding.unsetUrlTuning.hide();
   this.updateState();
   delete this.onUnsetClientParamTuning;
-};
-
-ABCPlayer.prototype.firstGroup = function() {
-  if (!this.hasPluggableGroups()) return;
-  this.instrumentReload({
-    isFirstGroupPlugged: !this.instrument.isFirstGroupPlugged
-  });
-};
-
-ABCPlayer.prototype.secondGroup = function() {
-  if (!this.hasPluggableGroups()) return;
-  this.instrumentReload({
-    isSecondGroupPlugged: !this.instrument.isSecondGroupPlugged
-  });
 };
 
 ABCPlayer.prototype.updateControlStats = function updateControlStats() {
@@ -1582,7 +1558,7 @@ ABCPlayer.prototype.setTune = function setTune({
       this.currentSong = currentSong;
     }
 
-    const { tempo, transposition, tuning, fgp, sgp } = this.currentSong;
+    const { tempo, transposition, tuning } = this.currentSong;
 
     function prepareOnSuccess(setEm) {
       if (onSuccess && _.isFunction(onSuccess)) {
@@ -1601,14 +1577,13 @@ ABCPlayer.prototype.setTune = function setTune({
 
     if (!isSameSong) {
       this.noteScroller?.setScrollerXPos({xpos: 0});
-      const { tempo, transposition, tuning, fgp, sgp } = this.currentSong;
+      const { tempo, transposition, tuning } = this.currentSong;
       //the shouldSetTune flag ensures that it will not call setTune, were already here!
-      if (isNumber(fgp) && !!fgp !== this.instrumentOptions.isFirstGroupPlugged) {
-        this.firstGroup();
-      }
-      if (isNumber(sgp) && !!sgp !== this.instrumentOptions.isSecondGroupPlugged) {
-        this.secondGroup();
-      }
+      //a song can set its plugs, by the parameter of each (e.g. fgp)
+      (this.instrument?.getPlugSlots?.() || []).forEach(({ index, param, plugged }) => {
+        const songPlug = this.currentSong[param];
+        if (isNumber(songPlug) && !!songPlug !== plugged) this.instrumentReload(this.instrument.getPlugOptions(index, !!songPlug));
+      });
       if (tempo) {
         this.setTempo(tempo, {shouldSetTune: false});
       }

@@ -37,6 +37,13 @@ describe("the base instrument", () => {
     expect(inst.possibleTunings).toEqual(["D", "C"]);
   });
 
+  test("has no plugs unless it says so", () => {
+    const inst = new Whistle();
+    expect(inst.getPlugSlots()).toEqual([]);
+    expect(inst.getPlugs()).toEqual([]);
+    expect(inst.getPlugOptions(0, true)).toEqual({});
+  });
+
   test("has no capabilities unless it says so", () => {
     expect(new Whistle().capabilities).toEqual({ pluggableGroups: false });
     expect(new Whistle({ capabilities: { pluggableGroups: true } }).capabilities).toEqual({ pluggableGroups: true });
