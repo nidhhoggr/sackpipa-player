@@ -439,14 +439,24 @@ select {
       font-size: 36px;
       text-align: right;
     }
-    .buttons, .holes {
+    .buttons {
       @include button-column;
     }
+  }
+
+  //the plugs of the chanter, for the instruments that have them
+  .plugControls {
     .holes {
+      //stacked like the scallops: the first plug is the bottom one, so it goes at the bottom
+      display: flex;
+      flex-direction: column-reverse;
+      gap: 6px;
+      padding: 4px 6px 0;
       span {
         background: url("../images/content/holes.svg") no-repeat;
         width: 20px;
         height: 20px;
+        transform: scaleX(-1); //mirrored: the holes slant up to the right, the bottom one (red when plugged) at the left
         &:hover {
           background-image: url("../images/content/holes-filled.svg");
         }

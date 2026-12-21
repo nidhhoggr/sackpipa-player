@@ -347,6 +347,15 @@ describe("instrumentReload", () => {
     expect(player.instrumentOptions.isFirstGroupPlugged).toBe(false);
   });
 
+  test("keeps the tuning the chanter is in, and does not store it in the options", () => {
+    const player = reloadPlayer();
+    player.instrument.setTuningKey("C/F");
+    player.instrumentReload({ isFirstGroupPlugged: false });
+    expect(player.instrument.tuningKey).toBe("C/F");
+    expect(player._updateTuning).toHaveBeenCalledWith(2);
+    expect(player.instrumentOptions).not.toHaveProperty("tuningKeyIndex");
+  });
+
   test("does not keep skipUpdate or tuning in the instrument options", () => {
     const player = reloadPlayer();
     player.instrumentReload({ isSecondGroupPlugged: true, skipUpdate: true, tuning: "D/G" });
@@ -501,6 +510,23 @@ describe("changeSong", () => {
     player.stop = jest.fn();
     return player;
   }
+
+  test("does not take the chanter back to the tuning before, only forgets it", () => {
+    const player = songPlayer();
+    player.songSelector = { selectByIndex: jest.fn() };
+    const back = jest.fn();
+    player.onUnsetClientParamTuning = back;
+    const hide = jest.fn();
+    player.domBinding = { unsetUrlTuning: { hide } };
+    player.changeSong({ currentTuneIndex: 1 });
+    expect(back).not.toHaveBeenCalled();
+    expect(player.onUnsetClientParamTuning).toBeUndefined();
+    expect(hide).toHaveBeenCalled();
+    expect(player.unsetUrlTuning).not.toHaveBeenCalled();
+    //the transposition and tempo still go back
+    expect(player.unsetUrlTransposition).toHaveBeenCalled();
+    expect(player.unsetUrlTempo).toHaveBeenCalled();
+  });
 
   test("only reflects the song in the dropdown, silently", () => {
     const player = songPlayer();
@@ -880,25 +906,32 @@ describe("the plug controls", () => {
     expect(player.buttons[0].dataset.tooltip).toBe("Plug the chanter");
   });
 
-  test("the other tunings do not offer their plugs yet", () => {
-    const player = plugPlayer("D/G");
-    player.instrumentReload = jest.fn();
-    player.updatePlugControls();
-    expect(player.domBinding.plugControls.style.display).toBe("none");
-    player.togglePlug(0);
-    expect(player.instrumentReload).not.toHaveBeenCalled();
+  test("the D/G and C/F chanters show both plugs, with a tooltip for each (bottom scallop first)", () => {
+    ["D/G", "C/F"].forEach((tuningKey) => {
+      const player = plugPlayer(tuningKey);
+      player.updatePlugControls();
+      const [first, second] = player.buttons;
+      expect(player.domBinding.plugControls.style.display).toBe("");
+      expect(first.style.display).toBe("");
+      expect(second.style.display).toBe("");
+      expect(first.dataset.tooltip).toBe("Unplug the bottom plug of the chanter");
+      expect(second.dataset.tooltip).toBe("Plug the top plug of the chanter");
+    });
   });
 
-  test("changing the song takes the plugs out, whatever the instrument's plugs are", () => {
+  test("the second plug toggles by itself", () => {
+    const player = plugPlayer("D/G");
+    player.instrumentReload = jest.fn();
+    player.togglePlug(1);
+    expect(player.instrumentReload).toHaveBeenCalledWith({ isSecondGroupPlugged: true });
+  });
+
+  test("changing the song leaves the plugs as they are", () => {
     const player = plugPlayer();
     player.instrumentReload = jest.fn();
     player.setTune = jest.fn(() => Promise.resolve());
     player.stop({ changeSong: true });
-    expect(player.instrumentReload).toHaveBeenCalledWith({
-      isFirstGroupPlugged: false,
-      isSecondGroupPlugged: false,
-      skipUpdate: true,
-    });
+    expect(player.instrumentReload).not.toHaveBeenCalled();
   });
 
   test("the plugs are saved and read by their own parameters", () => {
