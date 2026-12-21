@@ -439,10 +439,17 @@ select {
       font-size: 36px;
       text-align: right;
     }
-    .buttons, .holes {
+    .buttons {
       @include button-column;
     }
+  }
+
+  //the plugs of the chanter, for the instruments that have them
+  .plugControls {
     .holes {
+      display: flex;
+      gap: 8px;
+      padding: 10px 6px 0;
       span {
         background: url("../images/content/holes.svg") no-repeat;
         width: 20px;

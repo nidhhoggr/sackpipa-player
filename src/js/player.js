@@ -869,7 +869,8 @@ ABCPlayer.prototype.updatePlugControls = function updatePlugControls() {
     if (!plug) return;
     el.classList.toggle("plugged", !!plug.plugged);
     //the tooltips (see tooltipify) read data-tooltip each time they show, so they follow the state
-    el.dataset.tooltip = plug.plugged ? "Unplug the chanter" : "Plug the chanter";
+    const which = plugs.length > 1 ? ["first", "second"][plug.index] || `plug ${plug.index + 1}` : "";
+    el.dataset.tooltip = `${plug.plugged ? "Unplug" : "Plug"} the ${which ? `${which} plug of the ` : ""}chanter`;
   });
 };
 
@@ -883,13 +884,16 @@ ABCPlayer.prototype.togglePlug = function togglePlug(index) {
 //not kept in instrumentOptions. (The tuning is applied afterwards by _updateTuning.)
 ABCPlayer.prototype.instrumentReload = function(options = {}) {
   const { skipUpdate, tuning, ...instrumentOptions } = options;
+  //only the options change: the chanter stays in the tuning it is in (the plugs and the drones
+  //are changed on any of them)
+  const tuningKeyIndex = Math.max(0, this.getCurrentTuningIndex());
   Object.assign(this.instrumentOptions, instrumentOptions);
-  this.instrument = new this.ioc.Instrument(this.instrumentOptions);
+  this.instrument = new this.ioc.Instrument({ ...this.instrumentOptions, tuningKeyIndex });
   this.applyInstrument();
   this.updatePlugControls();
   this.updateDroneControls();
   if (skipUpdate) return;
-  this._updateTuning();
+  this._updateTuning(tuningKeyIndex);
   this.updateState();
 };
 
@@ -1256,13 +1260,7 @@ ABCPlayer.prototype.stop = function(args = {}) {
   this.synthControl?.stop?.();
   this.showBeat(0);
   if (args.changeSong) {
-    //a song starts with the plugs out, unless it says otherwise
-    const unplugged = (this.instrument?.getPlugSlots?.() || [])
-      .reduce((options, { index }) => ({ ...options, ...this.instrument.getPlugOptions(index, false) }), {});
-    this.instrumentReload({
-      ...unplugged,
-      skipUpdate: true,
-    });
+    //the chanter (its tuning and plugs) stays as it is; a song only changes it by saying so
     this.transposition = 0;
     this.currentNoteIndex = 0;
   }
@@ -1296,7 +1294,10 @@ ABCPlayer.prototype.changeSong = function(args) {
   this.synthControl?.stop?.();
   this.unsetUrlTransposition();
   this.unsetUrlTempo();
-  this.unsetUrlTuning();
+  //the chanter stays in the tuning it is in: forget the way back to the one before (and its
+  //indicator) without going there, unlike the transposition and tempo above
+  delete this.onUnsetClientParamTuning;
+  this.domBinding.unsetUrlTuning?.hide?.();
   this.stop({changeSong: true, ...args});
   //only reflect the song in the dropdown: its onChange would call changeSong again
   this.songSelector.selectByIndex(this.currentTuneIndex, {silent: true});
@@ -1601,8 +1602,9 @@ ABCPlayer.prototype.setTune = function setTune({
           //needed to set tranposition to zero if it is zero
         });
       }
-      //this will override URLPARAMS
-      if (isNumber(tuning) && !this.onUnsetClientParamTuning) {
+      //this will override URLPARAMS, but only for a song that says which tuning it is for: a
+      //song that does not leaves the chanter in the tuning it is in
+      if (isNumber(tuning) && this.currentSong.hasTuning && !this.onUnsetClientParamTuning) {
         prepareOnSuccess(() => {
           this._updateTuning(tuning);
         });
