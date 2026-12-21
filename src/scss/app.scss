@@ -152,10 +152,14 @@ address {
   font-weight: bold;
   font-size: 0px !important;
   display: none;
-  height: 30px;
-  width: 30px;
+  position: absolute; //out of the flow, so showing it does not change the width of its section and the page does not jump
+  top: -6px;
+  right: -10px;
+  z-index: 1;
+  height: 20px;
+  width: 20px;
   cursor: pointer;
-  background: url("../images/content/delete.svg") no-repeat;
+  background: url("../images/content/delete.svg") no-repeat center / contain;
 }
 
 .abcjs-inline-audio {
@@ -287,6 +291,7 @@ select {
   }
   .controls {
     display: flex;
+    position: relative; //anchor for the removal indicators
     justify-content: space-evenly;
 
 
