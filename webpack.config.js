@@ -166,6 +166,14 @@ const config = function(env, args) {
             toType: 'dir',
           },
           {
+            from: path.resolve(__dirname, 'src', 'robots.txt'),
+            to: path.resolve(__dirname, 'dist', 'robots.txt'),
+          },
+          {
+            from: path.resolve(__dirname, 'src', 'sitemap.xml'),
+            to: path.resolve(__dirname, 'dist', 'sitemap.xml'),
+          },
+          {
             from: path.resolve(__dirname, 'src', 'fonts', 'midi-js-soundfonts'),
             to: path.resolve(__dirname, 'dist', 'midi-js-soundfonts'),
             toType: 'dir',
