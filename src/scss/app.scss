@@ -510,11 +510,18 @@ select {
       align-items: center;
       padding: 0 4px;
     }
-    span.currentDroneTranspose {
+    span.currentExtraDrone.muted {
+      opacity: 0.35;
+    }
+    span.currentDroneTranspose,
+    span.currentExtraDrone {
       font-size: 32px;
       width: 90px; //fits the widest pair of notes (e.g. Db/Gb), so the controls do not move when the drones are transposed
       text-align: center;
       white-space: nowrap;
+    }
+    span.currentExtraDrone {
+      width: 56px; //one note name (e.g. Db), where the drones' label has two
     }
     .droneToggles {
       display: flex;
@@ -534,6 +541,10 @@ select {
         }
         &.off {
           opacity: 0.3;
+        }
+        &.active {
+          color: #fff;
+          background: #257aae;
         }
       }
     }
@@ -596,11 +607,13 @@ span.tempoDown,
 span.tuningDown,
 span.keySigDown,
 span.droneDown,
+span.extraDroneDown,
 span.transposeUp,
 span.tempoUp,
 span.tuningUp,
 span.keySigUp,
-span.droneUp {
+span.droneUp,
+span.extraDroneUp {
   width: 24px;
   height: 29px;
   background-size: contain !important;
@@ -611,7 +624,8 @@ span.transposeDown,
 span.tempoDown,
 span.tuningDown,
 span.keySigDown,
-span.droneDown {
+span.droneDown,
+span.extraDroneDown {
   background: url("../images/content/up-arrow.svg") no-repeat;
   &:hover {
     background-image: url("../images/content/up-arrow-active.svg");
@@ -623,7 +637,8 @@ span.transposeUp,
 span.tempoUp,
 span.tuningUp,
 span.keySigUp,
-span.droneUp {
+span.droneUp,
+span.extraDroneUp {
   background: url("../images/content/up-arrow.svg") no-repeat;
   &:hover {
     background-image: url("../images/content/up-arrow-active.svg");

@@ -58,6 +58,9 @@ export default class Instrument {
     dronesOn = true, //whether the drones sound
     droneTranspose = 0, //semitones the drones are moved up (or down, when negative)
     disabledDrones = [], //the indexes of the drones that do not sound (0 is the first of the tuning's drones)
+    extraDroneOn = false, //whether the extra drone sounds: one more drone, off unless it is asked for
+    extraDroneMuted = false, //the extra drone is on, but silent
+    extraDroneTranspose = 0, //semitones the extra drone is moved up or down, on its own, apart from droneTranspose
     pitchToNoteName, //utility function to do what it says
     midiProgram, //the General MIDI program (sound) the player plays this instrument with
     capabilities = {}, //what the instrument can do, so the player offers only that
@@ -75,6 +78,9 @@ export default class Instrument {
     this.dronesOn = dronesOn;
     this.droneTranspose = _.clamp(isNumber(droneTranspose) ? Math.round(droneTranspose) : 0, -DRONE_TRANSPOSE_LIMIT, DRONE_TRANSPOSE_LIMIT);
     this.disabledDrones = [...disabledDrones];
+    this.extraDroneOn = !!extraDroneOn;
+    this.extraDroneMuted = !!extraDroneMuted;
+    this.extraDroneTranspose = _.clamp(isNumber(extraDroneTranspose) ? Math.round(extraDroneTranspose) : 0, -DRONE_TRANSPOSE_LIMIT, DRONE_TRANSPOSE_LIMIT);
     this.tuningKeyIndex = tuningKeyIndex;
     this.tuningKey = this.possibleTunings[tuningKeyIndex];
     this.pitchToNoteName = pitchToNoteName;
@@ -128,15 +134,39 @@ export default class Instrument {
     return _.isArray(notes) ? notes : [];
   }
 
+  //The note the extra drone starts on: the lowest of the tuning's drones (the bass drone), before it is moved
+  getExtraDroneBaseNote() {
+    return _.minBy(this.getDroneNotes().filter((note) => isNumber(noteNameToPitch(note))), noteNameToPitch);
+  }
+
   //The drones of the current tuning, as { index, name, note, pitch, volume }, moved by droneTranspose.
-  //Empty when they are off; a disabled drone is left out.
+  //Empty when they are off; a disabled drone is left out. The extra drone, when it is on, comes last (with
+  //extra: true), moved by extraDroneTranspose alone: it does not follow droneTranspose, or the other drones' switches.
   getDrones() {
-    if (!this.dronesOn) return [];
-    return this.getDroneNotes()
+    const drones = !this.dronesOn ? [] : this.getDroneNotes()
       .map((note, index) => ({index, name: note, note, pitch: noteNameToPitch(note), volume: DRONE_VOLUME}))
       .filter(({pitch}) => isNumber(pitch))
       .filter(({index}) => !this.disabledDrones.includes(index))
       .map((drone) => ({...drone, pitch: drone.pitch + this.droneTranspose}));
+    const extraNote = this.getExtraDroneBaseNote();
+    if (this.extraDroneOn && !this.extraDroneMuted && extraNote) {
+      drones.push({
+        index: this.getDroneCount(),
+        name: extraNote,
+        note: extraNote,
+        pitch: noteNameToPitch(extraNote) + this.extraDroneTranspose,
+        volume: DRONE_VOLUME,
+        extra: true,
+      });
+    }
+    return drones;
+  }
+
+  //The name of the note the extra drone sounds, moved by extraDroneTranspose, without its octave ("A")
+  getExtraDroneNoteName() {
+    const note = this.getExtraDroneBaseNote();
+    if (!note) return undefined;
+    return PITCH_CLASS_NAMES[(((noteNameToPitch(note) + this.extraDroneTranspose) % 12) + 12) % 12];
   }
 
   //The names of the notes the drones of the current tuning sound, moved by droneTranspose, without

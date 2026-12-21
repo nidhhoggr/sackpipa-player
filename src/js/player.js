@@ -95,6 +95,11 @@ function ABCPlayer({
     "dronesToggle",
     "droneToggle1",
     "droneToggle2",
+    "extraDroneToggle",
+    "extraDroneUp",
+    "extraDroneDown",
+    "extraDroneMute",
+    "extraDroneRemove",
     //playercontrols,
     //"enableMobileView",
     //"disableMobileView",
@@ -127,6 +132,8 @@ function ABCPlayer({
     "currentTuning",
     "currentDroneTranspose",
     "droneControls",
+    "extraDroneControls",
+    "currentExtraDrone",
     "currentKeySig",
     "playernotes",
     "playercontrols",
@@ -153,6 +160,9 @@ function ABCPlayer({
     "dro", //dronesOn
     "drd", //disabled drones, as a mask: drone 1 is 1, drone 2 is 2
     "drt", //drone transposition, in semitones
+    "dre", //the extra drone is on
+    "drx", //the extra drone's own transposition, in semitones
+    "drm", //the extra drone is muted
   ];
 
   this.clientParams = {};
@@ -793,7 +803,10 @@ ABCPlayer.prototype.updateDroneControls = function updateDroneControls() {
   const { droneControls, currentDroneTranspose, dronesToggle, droneToggle1, droneToggle2 } = this.domBinding;
   const hasDrones = this.hasDrones();
   droneControls?.classList.toggle("hidden", !hasDrones);
-  if (!hasDrones) return;
+  if (!hasDrones) {
+    this.domBinding.extraDroneControls?.classList.toggle("hidden", true);
+    return;
+  }
   const names = this.instrument.getDroneNoteNames();
   const isOn = (index) => this.isDroneOn(index);
   if (currentDroneTranspose) currentDroneTranspose.innerText = names.join("/");
@@ -801,13 +814,30 @@ ABCPlayer.prototype.updateDroneControls = function updateDroneControls() {
   const allOn = names.every((name, index) => isOn(index));
   dronesToggle?.classList.toggle("off", !allOn);
   //the tooltips (see tooltipify) read data-tooltip each time they show, so they follow the state
-  if (dronesToggle) dronesToggle.dataset.tooltip = allOn ? "Turn off all the drones" : "Turn on all the drones";
+  const every = names.length === 2 ? "both" : "all";
+  if (dronesToggle) dronesToggle.dataset.tooltip = allOn ? `Turn off ${every} the drones`.replace("both the", "both") : `Turn on ${every} the drones`.replace("both the", "both");
   [droneToggle1, droneToggle2].forEach((toggle, index) => {
     if (!toggle) return;
     toggle.classList.toggle("off", !isOn(index));
     toggle.classList.toggle("hidden", index >= names.length);
     toggle.dataset.tooltip = `${isOn(index) ? "Turn off" : "Turn on"} drone ${index + 1} (${names[index]})`;
   });
+  //the extra drone: its row is only shown while it is on, so the toggle that adds it stays where it is
+  const { extraDroneControls, currentExtraDrone, extraDroneToggle, extraDroneMute } = this.domBinding;
+  const extraOn = !!this.instrument.extraDroneOn;
+  extraDroneControls?.classList.toggle("hidden", !extraOn);
+  if (currentExtraDrone) currentExtraDrone.innerText = this.instrument.getExtraDroneNoteName() || "";
+  extraDroneToggle?.classList.toggle("off", !extraOn);
+  const muted = !!this.instrument.extraDroneMuted;
+  extraDroneMute?.classList.toggle("active", muted);
+  currentExtraDrone?.classList.toggle("muted", muted);
+  if (extraDroneMute) extraDroneMute.dataset.tooltip = muted ? "Unmute the extra drone" : "Mute the extra drone";
+  if (extraDroneToggle) {
+    extraDroneToggle.innerText = extraOn ? "\u2212" : "+"; //a minus while the drone is there to take away
+    extraDroneToggle.dataset.tooltip = extraOn
+      ? "Remove the extra drone"
+      : `Add an extra drone (${this.instrument.getExtraDroneNoteName()}) that you can transpose on its own`;
+  }
 };
 
 //Whether the drone sounds: it is not disabled, and the drones are not all off
@@ -853,6 +883,37 @@ ABCPlayer.prototype.dronesToggle = function dronesToggle() {
   const indexes = _.range(0, this.instrument.getDroneCount());
   const allOn = indexes.every((index) => this.isDroneOn(index));
   this.instrumentReload({dronesOn: true, disabledDrones: allOn ? indexes : []});
+};
+
+//The extra drone: one more drone, off until it is added, moved on its own
+ABCPlayer.prototype.extraDroneToggle = function extraDroneToggle() {
+  if (!this.hasDrones()) return;
+  this.instrumentReload({extraDroneOn: !this.instrument.extraDroneOn, extraDroneMuted: false});
+};
+
+//Silences the extra drone, keeping its row and its transposition; or sounds it again
+ABCPlayer.prototype.extraDroneMute = function extraDroneMute() {
+  if (!this.hasDrones() || !this.instrument.extraDroneOn) return;
+  this.instrumentReload({extraDroneMuted: !this.instrument.extraDroneMuted});
+};
+
+//Takes the extra drone away: its row is hidden, and the + brings it back
+ABCPlayer.prototype.extraDroneRemove = function extraDroneRemove() {
+  if (!this.hasDrones() || !this.instrument.extraDroneOn) return;
+  this.instrumentReload({extraDroneOn: false, extraDroneMuted: false});
+};
+
+ABCPlayer.prototype.setExtraDroneTranspose = function setExtraDroneTranspose(semitones) {
+  if (!this.hasDrones() || !this.instrument.extraDroneOn) return;
+  this.instrumentReload({extraDroneTranspose: _.clamp(semitones, -DRONE_TRANSPOSE_LIMIT, DRONE_TRANSPOSE_LIMIT)});
+};
+
+ABCPlayer.prototype.extraDroneUp = function extraDroneUp() {
+  this.setExtraDroneTranspose(this.instrument.extraDroneTranspose + 1);
+};
+
+ABCPlayer.prototype.extraDroneDown = function extraDroneDown() {
+  this.setExtraDroneTranspose(this.instrument.extraDroneTranspose - 1);
 };
 
 ABCPlayer.prototype.getPlugs = function getPlugs() {
@@ -1016,6 +1077,21 @@ ABCPlayer.prototype.evaluateClientParams = function() {
     toSet["instrumentOptions.droneTranspose"] = clientParam;
   }
 
+  clientParam = parseInt(this.clientParams.dre, 10);
+  if (isNumber(clientParam) && this.hasDrones()) {
+    toSet["instrumentOptions.extraDroneOn"] = clientParam !== 0;
+  }
+
+  clientParam = parseInt(this.clientParams.drx, 10);
+  if (isNumber(clientParam) && this.hasDrones()) {
+    toSet["instrumentOptions.extraDroneTranspose"] = clientParam;
+  }
+
+  clientParam = parseInt(this.clientParams.drm, 10);
+  if (isNumber(clientParam) && this.hasDrones()) {
+    toSet["instrumentOptions.extraDroneMuted"] = clientParam !== 0;
+  }
+
   clientParam = parseInt(this.clientParams.erc, 10);
   if (isPositiveNumber(clientParam)) {
     toSet.errorReloadCount = clientParam;
@@ -1074,7 +1150,7 @@ ABCPlayer.prototype.evaluateClientParams = function() {
 
 ABCPlayer.prototype.processClientParams = function(toSet) {
   if (toSet.plugOptions) Object.assign(this.instrumentOptions, toSet.plugOptions);
-  ["dronesOn", "disabledDrones", "droneTranspose"].forEach((name) => {
+  ["dronesOn", "disabledDrones", "droneTranspose", "extraDroneOn", "extraDroneMuted", "extraDroneTranspose"].forEach((name) => {
     if (`instrumentOptions.${name}` in toSet) this.instrumentOptions[name] = toSet[`instrumentOptions.${name}`];
   });
   if (toSet.errorReloadCount) {

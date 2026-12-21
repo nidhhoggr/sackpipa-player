@@ -721,6 +721,7 @@ describe("controls for the drones", () => {
     player.instrument = new Instrument(player.instrumentOptions);
     player.domBinding = {
       droneControls: el(), currentDroneTranspose: el(), dronesToggle: el(), droneToggle1: el(), droneToggle2: el(),
+      extraDroneControls: el(), currentExtraDrone: el(), extraDroneToggle: el(), extraDroneMute: el(),
       firstGroup: { classList: { remove() {}, add() {} } }, secondGroup: { classList: { remove() {}, add() {} } },
     };
     player._updateTuning = jest.fn();
@@ -770,10 +771,10 @@ describe("controls for the drones", () => {
     player.updateDroneControls();
     expect(player.domBinding.droneToggle1.dataset.tooltip).toBe("Turn off drone 1 (E)");
     expect(player.domBinding.droneToggle2.dataset.tooltip).toBe("Turn off drone 2 (A)");
-    expect(player.domBinding.dronesToggle.dataset.tooltip).toBe("Turn off all the drones");
+    expect(player.domBinding.dronesToggle.dataset.tooltip).toBe("Turn off both drones");
     player.droneToggle2();
     expect(player.domBinding.droneToggle2.dataset.tooltip).toBe("Turn on drone 2 (A)");
-    expect(player.domBinding.dronesToggle.dataset.tooltip).toBe("Turn on all the drones");
+    expect(player.domBinding.dronesToggle.dataset.tooltip).toBe("Turn on both drones");
   });
 
   test("all off greys out 1 and 2 as well, and each can be turned back on alone", () => {
@@ -840,6 +841,112 @@ describe("controls for the drones", () => {
       "instrumentOptions.disabledDrones": [1],
       "instrumentOptions.droneTranspose": -3,
     });
+  });
+});
+
+describe("the extra drone's controls", () => {
+  const el = () => ({ classList: { toggle: jest.fn() }, innerText: "", dataset: {} });
+  function extraPlayer() {
+    const player = makePlayer();
+    player.ioc.Instrument = Instrument;
+    player.instrument = new Instrument(player.instrumentOptions);
+    player.domBinding = {
+      droneControls: el(), currentDroneTranspose: el(), dronesToggle: el(), droneToggle1: el(), droneToggle2: el(),
+      extraDroneControls: el(), currentExtraDrone: el(), extraDroneToggle: el(), extraDroneMute: el(),
+      firstGroup: { classList: { remove() {}, add() {} } }, secondGroup: { classList: { remove() {}, add() {} } },
+    };
+    player._updateTuning = jest.fn();
+    player.updateState = jest.fn();
+    return player;
+  }
+
+  test("it is added and removed with its toggle, and its row is only shown while it is on", () => {
+    const player = extraPlayer();
+    const { extraDroneControls } = player.domBinding;
+    player.updateDroneControls();
+    expect(extraDroneControls.classList.toggle).toHaveBeenLastCalledWith("hidden", true);
+    expect(player.domBinding.extraDroneToggle.innerText).toBe("+");
+    player.extraDroneToggle();
+    expect(player.instrument.extraDroneOn).toBe(true);
+    expect(extraDroneControls.classList.toggle).toHaveBeenLastCalledWith("hidden", false);
+    expect(player.domBinding.extraDroneToggle.innerText).toBe("\u2212");
+    player.extraDroneToggle();
+    expect(player.instrument.extraDroneOn).toBe(false);
+    expect(player.domBinding.extraDroneToggle.innerText).toBe("+");
+  });
+
+  test("its arrows move it alone, within an octave, and do nothing while it is off", () => {
+    const player = extraPlayer();
+    player.extraDroneUp();
+    expect(player.instrument.extraDroneTranspose).toBe(0);
+    player.extraDroneToggle();
+    player.extraDroneUp();
+    player.extraDroneUp();
+    player.extraDroneUp();
+    expect(player.instrument.extraDroneTranspose).toBe(3);
+    expect(player.instrument.droneTranspose).toBe(0);
+    expect(player.domBinding.currentExtraDrone.innerText).toBe("C");
+    for (let i = 0; i < 30; i += 1) player.extraDroneDown();
+    expect(player.instrument.extraDroneTranspose).toBe(-12);
+  });
+
+  test("the drones' own transposition leaves it where it is", () => {
+    const player = extraPlayer();
+    player.extraDroneToggle();
+    player.extraDroneUp();
+    player.droneUp();
+    expect(player.instrument.extraDroneTranspose).toBe(1);
+    expect(player.instrument.droneTranspose).toBe(1);
+  });
+
+  test("it is kept when the tune or the tuning reloads the instrument", () => {
+    const player = extraPlayer();
+    player.extraDroneToggle();
+    player.extraDroneUp();
+    player.instrumentReload();
+    expect(player.instrument).toMatchObject({ extraDroneOn: true, extraDroneTranspose: 1 });
+  });
+
+  test("it can be muted, and sounds again when unmuted, keeping its note", () => {
+    const player = extraPlayer();
+    player.extraDroneMute();
+    expect(player.instrument.extraDroneMuted).toBe(false);
+    player.extraDroneToggle();
+    player.extraDroneUp();
+    player.extraDroneMute();
+    expect(player.instrument).toMatchObject({ extraDroneOn: true, extraDroneMuted: true, extraDroneTranspose: 1 });
+    expect(player.instrument.getDrones().some((d) => d.extra)).toBe(false);
+    expect(player.domBinding.extraDroneMute.classList.toggle).toHaveBeenLastCalledWith("active", true);
+    player.extraDroneMute();
+    expect(player.instrument.getDrones().some((d) => d.extra)).toBe(true);
+  });
+
+  test("it can be removed, which unmutes it, and the + brings it back where it was", () => {
+    const player = extraPlayer();
+    player.extraDroneToggle();
+    player.extraDroneUp();
+    player.extraDroneMute();
+    player.extraDroneRemove();
+    expect(player.instrument).toMatchObject({ extraDroneOn: false, extraDroneMuted: false, extraDroneTranspose: 1 });
+    expect(player.domBinding.extraDroneControls.classList.toggle).toHaveBeenLastCalledWith("hidden", true);
+    player.extraDroneToggle();
+    expect(player.instrument).toMatchObject({ extraDroneOn: true, extraDroneTranspose: 1 });
+  });
+
+  test("the url sets it and the player passes it on to the instrument", () => {
+    const player = makePlayer({ clientParams: { dre: "1", drx: "-4", drm: "1" } });
+    expect(player.evaluateClientParams()).toMatchObject({
+      "instrumentOptions.extraDroneOn": true,
+      "instrumentOptions.extraDroneTranspose": -4,
+      "instrumentOptions.extraDroneMuted": true,
+    });
+    player.ioc.Instrument = Instrument;
+    player.setCurrentSongFromClientParam = jest.fn();
+    player._updateTuning = jest.fn();
+    player.updateState = jest.fn();
+    player.domBinding = { firstGroup: { classList: { remove() {}, add() {} } }, secondGroup: { classList: { remove() {}, add() {} } } };
+    player.processClientParams(player.evaluateClientParams());
+    expect(player.instrument).toMatchObject({ extraDroneOn: true, extraDroneMuted: true, extraDroneTranspose: -4 });
   });
 });
 
