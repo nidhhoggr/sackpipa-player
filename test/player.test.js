@@ -1284,3 +1284,21 @@ describe("the play button while the audio is made", () => {
     expect(player.synthControl.play).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("full screen on a phone", () => {
+  test("pressing play does not enter it", () => {
+    const player = makePlayer();
+    expect(player.onStartCbQueue).toEqual([]);
+    player.enableFullscreen = jest.fn();
+    global.document = { querySelector: () => ({}), querySelectorAll: () => [] };
+    try {
+      player.synthControl = { isLoaded: true, play: jest.fn(() => Promise.resolve()), pause: jest.fn() };
+      player.updatePlayButton = jest.fn();
+      player.start();
+      expect(player.enableFullscreen).not.toHaveBeenCalled();
+      expect(player.synthControl.pause).not.toHaveBeenCalled();
+    } finally {
+      delete global.document;
+    }
+  });
+});
