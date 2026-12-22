@@ -48,6 +48,7 @@ function SynthController() {
 
 	self.setTune = function(visualObj, userAction, audioParams) {
 		self.isLoaded = false;
+		self.pendingSeek = null;
 		self.visualObj = visualObj;
 		if(audioParams) {
       self.options = {
@@ -154,6 +155,12 @@ function SynthController() {
 		}).then(function () {
 			self.timer = self.preparedTimer && self.preparedTimer.qpm === self.currentTempo ? self.preparedTimer : makeTimer();
 			self.preparedTimer = null;
+			if (self.pendingSeek !== undefined && self.pendingSeek !== null) {
+				var seekTo = self.pendingSeek;
+				self.pendingSeek = null;
+				self.timer.setProgress(seekTo);
+				self.midiBuffer.seek(seekTo);
+			}
 			if (self.cursorControl && self.cursorControl.onReady && typeof self.cursorControl.onReady  === 'function')
 				self.cursorControl.onReady(self);
 			self.isLoaded = true;
@@ -246,6 +253,13 @@ function SynthController() {
 			percent = 0;
 		if (percent > 100)
 			percent = 100;
+		if (!self.isLoaded) {
+			// The audio is made when play is pressed (see setTune): move the position now, and the audio to it then.
+			self.pendingSeek = percent;
+			if (self.preparedTimer)
+				self.preparedTimer.setProgress(percent);
+			return;
+		}
 		self.timer.setProgress(percent);
 		self.midiBuffer.seek(percent);
 	};

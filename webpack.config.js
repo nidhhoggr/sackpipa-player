@@ -165,6 +165,7 @@ const config = function(env, args) {
             from: path.resolve(__dirname, 'src', 'images', 'content'),
             to: path.resolve(__dirname, 'dist', 'images', 'content'),
             toType: 'dir',
+            globOptions: { ignore: ['**/.*'] },
           },
           {
             from: path.resolve(__dirname, 'src', 'manifest.webmanifest'),
@@ -182,6 +183,7 @@ const config = function(env, args) {
             from: path.resolve(__dirname, 'src', 'fonts', 'midi-js-soundfonts'),
             to: path.resolve(__dirname, 'dist', 'midi-js-soundfonts'),
             toType: 'dir',
+            globOptions: { ignore: ['**/.*'] },
           },
         ],
       }),
