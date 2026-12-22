@@ -168,9 +168,7 @@ main.mobile {
   .playercontrols {
     margin: 0px;
     padding: 0px;
-    justify-content: left;
-    position: relative;
-    left: -35px;
+    justify-content: center; //the controls are scaled (see player.js), around their middle, so they stay centered
   }
 }
 

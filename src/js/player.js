@@ -684,12 +684,10 @@ ABCPlayer.prototype.load = function() {
     const shouldEnablePageView = this.isEnabled.pageView;
 
     if (!shouldEnablePageView && isMobileUserAgent()) {
-      //requires a user gesture
+      //Full screen is only entered with the full screen button (or its key): pressing play used to enter it
+      //the first time, which nobody asked for. Callbacks that are to run when play is first pressed go in
+      //onStartCbQueue.
       this.options.isMobileBuild = true;
-      this.onStartCbQueue.push(() => {
-        //fires after player.start is called
-        this.enableFullscreen();
-      });
     }
 
     const onSuccesses = [];
