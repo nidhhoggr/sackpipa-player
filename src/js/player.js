@@ -2,6 +2,9 @@ import _ from "lodash";
 import utils from "./utils";
 import { DRONE_TRANSPOSE_LIMIT, maskToDisabledDrones } from "./instruments/base";
 
+//a tune that has not finished loading by now is taken as failed, so that play is never held back for good
+const TUNE_LOAD_TIMEOUT_MS = 30000;
+
 const {
   isMobileUserAgent,
   isNumber,
@@ -73,6 +76,8 @@ function ABCPlayer({
 
   //used to store events to dispatch when play button is fired
   this.onStartCbQueue = [];
+  this.tuneLoads = 0; //how many setTune calls have not finished (see beginTuneLoad)
+  this.startAfterTuneLoads = false; //play was pressed while a tune was loading
 
   this.domBinding = {};
 
@@ -1287,7 +1292,31 @@ ABCPlayer.prototype.updatePlayButton = function updatePlayButton() {
   button.dataset.tooltip = playing ? "Pause" : "Play";
 };
 
+//A tune is loading from setTune until its notes are in the scroller. Pressing play before that would start the
+//audio of a half built tune, so play waits for the load (see start), instead of tearing the player down.
+ABCPlayer.prototype.beginTuneLoad = function beginTuneLoad() {
+  this.tuneLoads = (this.tuneLoads || 0) + 1;
+  let ended = false;
+  const timer = setTimeout(() => end(), TUNE_LOAD_TIMEOUT_MS); // eslint-disable-line no-use-before-define
+  timer.unref?.();
+  const end = () => {
+    if (ended) return;
+    ended = true;
+    clearTimeout(timer);
+    this.tuneLoads = Math.max(0, this.tuneLoads - 1);
+    if (this.tuneLoads === 0 && this.startAfterTuneLoads) {
+      this.startAfterTuneLoads = false;
+      this.start();
+    }
+  };
+  return end;
+};
+
 ABCPlayer.prototype.start = function() {
+  if (this.tuneLoads > 0) {
+    this.startAfterTuneLoads = true;
+    return;
+  }
   if (!dQ("section.lastItem")) {
     //the loader didn't load properly
     const q = this.stop();
@@ -1686,8 +1715,13 @@ ABCPlayer.prototype.setTune = function setTune({
     isSameSong, //boolean: used to check against reloading
     calledFrom = null//string: description of the calling function
   }) {
-  return new Promise((resolve, reject) => {
+  return new Promise((resolve, rejectSetTune) => {
     this.isTuneChangeQuiet = calledFrom === "tempo";
+    const endTuneLoad = this.beginTuneLoad();
+    const reject = (error) => {
+      endTuneLoad();
+      rejectSetTune(error);
+    };
     this.settingTuneStart(this.currentTuneIndex);
     if (!currentSong) {
       this.currentSong = this.songs.loadSong({songIndex: this.currentTuneIndex});
@@ -1781,6 +1815,7 @@ midiButton;
         }
         debug("Audio successfully loaded.", this.synthControl);
         callEvery(onSuccess, {callbackArgs: this});
+        endTuneLoad();
       });
     };
     this.createMidiBuffer().then((response) => {
@@ -1790,9 +1825,11 @@ midiButton;
   });
 };
 
-ABCPlayer.prototype._setTune = function _setTune({calledFrom, userAction, onSuccess, onError, resolve, reject} = {}) {
+ABCPlayer.prototype._setTune = function _setTune({calledFrom, onSuccess, onError, resolve, reject} = {}) {
   this.settingTuneStart(this.currentTuneIndex);
-  this.synthControl?.setTune?.(this.audioParams.visualObj, userAction, this.audioParams.options).then((response) => {
+  //The audio of the tune (a buffer of all of it, tens of megabytes) is not made here but when play is pressed
+  //(the synth controller makes it then), so changing the tune, or its tempo, is light.
+  this.synthControl?.setTune?.(this.audioParams.visualObj, false, this.audioParams.options).then((response) => {
     debug("setTune 1:", response);
     //if its called by anything other than  tempo
     this.setCurrentSongNoteSequence({visualObj: this.audioParams.visualObj,

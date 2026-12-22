@@ -1193,3 +1193,48 @@ describe("the loading screen", () => {
     expect(global.document.querySelector).toHaveBeenCalledWith(".preloader");
   });
 });
+
+describe("play while a tune is loading", () => {
+  test("waits for the load instead of starting the half built tune, then starts once", () => {
+    const player = makePlayer();
+    player.synthControl = { play: jest.fn(() => Promise.resolve()), pause: jest.fn(), destroy: jest.fn(), stop: jest.fn() };
+    player.updatePlayButton = jest.fn();
+    const end = player.beginTuneLoad();
+    player.start();
+    player.start();
+    expect(player.synthControl.play).not.toHaveBeenCalled();
+    expect(player.synthControl.destroy).not.toHaveBeenCalled();
+    expect(player.startAfterTuneLoads).toBe(true);
+    const start = jest.spyOn(player, "start").mockImplementation(() => {});
+    end();
+    expect(start).toHaveBeenCalledTimes(1);
+    expect(player.startAfterTuneLoads).toBe(false);
+    end();
+    expect(start).toHaveBeenCalledTimes(1);
+  });
+
+  test("with several loads going, it starts after the last one", () => {
+    const player = makePlayer();
+    const first = player.beginTuneLoad();
+    const second = player.beginTuneLoad();
+    player.start();
+    const start = jest.spyOn(player, "start").mockImplementation(() => {});
+    first();
+    expect(start).not.toHaveBeenCalled();
+    second();
+    expect(start).toHaveBeenCalledTimes(1);
+  });
+
+  test("a load that never finishes does not hold play back for good", () => {
+    jest.useFakeTimers();
+    try {
+      const player = makePlayer();
+      player.beginTuneLoad();
+      expect(player.tuneLoads).toBe(1);
+      jest.advanceTimersByTime(31000);
+      expect(player.tuneLoads).toBe(0);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+});

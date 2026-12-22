@@ -197,6 +197,9 @@ function CreateSynth() {
 
 			// There might be a previous run that needs to be turned off.
 			self.stop();
+			// Let go of the audio of the previous tune before the next is made: each is a stereo buffer of the
+			// whole tune (tens of megabytes), and holding both at once is what makes changing the tune heavy on phones.
+			self.audioBuffers = [];
 
 			var noteMapTracks = createNoteMap(self.flattened);
 			if (self.sequenceCallback)
