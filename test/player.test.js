@@ -1065,6 +1065,63 @@ describe("the note scroller and page scrolling", () => {
   });
 });
 
+describe("scrolling the page and the notes", () => {
+  function pageStubs() {
+    const body = {style: {}};
+    const html = {style: {}};
+    global.document = {
+      querySelector: (selector) => (selector === "body" ? body : selector === "html" ? html : null),
+      addEventListener: jest.fn(),
+    };
+    return {body, html};
+  }
+
+  afterEach(() => {
+    delete global.document;
+  });
+
+  test("the page can be scrolled up and down, but never sideways", () => {
+    const {body, html} = pageStubs();
+    const player = makePlayer();
+    player.disableScrolling();
+    expect(body.style.overflow).toBe("visible");
+    expect(html.style.overflowX).toBe("hidden");
+    expect(html.style.overflowY).toBe("auto");
+    expect(player.isEnabled.scrolling).toBe(false);
+  });
+
+  test("that is the same on a phone", () => {
+    const {body, html} = pageStubs();
+    const player = makePlayer();
+    player.options.isMobileBuild = true;
+    player.disableScrolling();
+    expect(body.style.overflow).toBe("visible");
+    expect(html.style.overflowY).toBe("auto");
+  });
+
+  test("the wheel over the notes does not scroll the page, anywhere else it does", () => {
+    pageStubs();
+    const player = makePlayer();
+    const notes = {contains: (el) => el === inside};
+    const inside = {};
+    player.domBinding = {scrollingNotesWrapper: notes};
+    player.keepWheelOverNotesFromScrollingPage();
+    const [type, listener, options] = global.document.addEventListener.mock.calls[0];
+    expect(type).toBe("wheel");
+    expect(options).toEqual({passive: false});
+    const over = {target: inside, preventDefault: jest.fn()};
+    listener(over);
+    expect(over.preventDefault).toHaveBeenCalled();
+    const elsewhere = {target: {}, preventDefault: jest.fn()};
+    listener(elsewhere);
+    expect(elsewhere.preventDefault).not.toHaveBeenCalled();
+    player.isEnabled.pageView = true;
+    const inPageView = {target: inside, preventDefault: jest.fn()};
+    listener(inPageView);
+    expect(inPageView.preventDefault).not.toHaveBeenCalled();
+  });
+});
+
 describe("changing the tempo quickly", () => {
   function tempoPlayer() {
     jest.useFakeTimers();

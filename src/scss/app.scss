@@ -86,6 +86,12 @@ main {
   max-width: 770px;
   margin: 0 auto;
 
+  //The row of notes is tens of thousands of pixels wide. A phone zooms its layout out to fit the width of the page,
+  //which leaves nothing to scroll up and down, unless that width is not counted.
+  @supports (overflow: clip) {
+    overflow-x: clip;
+  }
+
   &.pageView {
     max-width: 2000px;
     width: 80%;
