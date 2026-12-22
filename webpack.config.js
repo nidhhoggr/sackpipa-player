@@ -24,6 +24,7 @@ const { CleanWebpackPlugin } = require('clean-webpack-plugin');
 const TerserPlugin = require('terser-webpack-plugin');
 const CopyWebpackPlugin = require('copy-webpack-plugin');
 const ImageMinPlugin = require('imagemin-webpack-plugin').default;
+const ServiceWorkerPlugin = require('./build/ServiceWorkerPlugin');
 
 let targetServerConfiguration = serverConfiguration.internal;
 
@@ -166,6 +167,10 @@ const config = function(env, args) {
             toType: 'dir',
           },
           {
+            from: path.resolve(__dirname, 'src', 'manifest.webmanifest'),
+            to: path.resolve(__dirname, 'dist', 'manifest.webmanifest'),
+          },
+          {
             from: path.resolve(__dirname, 'src', 'robots.txt'),
             to: path.resolve(__dirname, 'dist', 'robots.txt'),
           },
@@ -180,6 +185,7 @@ const config = function(env, args) {
           },
         ],
       }),
+      new ServiceWorkerPlugin({ template: path.resolve(__dirname, 'src', 'sw.js') }),
     ],
     devtool: hasSourceMaps && "inline-source-map"
   };
