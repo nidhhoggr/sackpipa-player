@@ -38,6 +38,13 @@ describe("the plugin", () => {
     expect(source).toContain('"./"');
   });
 
+  test("leaves out hidden files such as .DS_Store, which the server does not serve", () => {
+    const source = run({ "index.html": "a", "images/content/.DS_Store": "b", ".hidden": "c" });
+    expect(source).toContain('"index.html"');
+    expect(source).not.toContain("DS_Store");
+    expect(source).not.toContain(".hidden");
+  });
+
   test("the version follows the contents, so a changed build replaces the kept files", () => {
     const version = (source) => /const VERSION = "(\w+)"/.exec(source)[1];
     const first = version(run({ "js/app.js": "one" }));

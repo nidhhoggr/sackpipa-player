@@ -11,7 +11,7 @@ function renderServiceWorker(template, files, version) {
 }
 
 class ServiceWorkerPlugin {
-  constructor({ template, filename = 'sw.js', exclude = [/\.map$/, /(^|\/)sw\.js$/] } = {}) {
+  constructor({ template, filename = 'sw.js', exclude = [/\.map$/, /(^|\/)sw\.js$/, /(^|\/)\.[^/]*$/] } = {}) {
     this.template = template;
     this.filename = filename;
     this.exclude = exclude;
