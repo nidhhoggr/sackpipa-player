@@ -234,27 +234,20 @@ function ABCPlayer({
 
 export default ABCPlayer;
 
-//The wheel scrolls the notes sideways while it is over them (see keepWheelOverNotesFromScrollingPage), so
-//the page can still be scrolled up and down everywhere else. The notes are far wider than the page, so it never
-//scrolls sideways. On a phone the page stays fixed: swiping is not the wheel.
+//The page can be scrolled up and down everywhere (the wheel over the notes moves them sideways instead, see
+//keepWheelOverNotesFromScrollingPage). The notes are far wider than the page, so it never scrolls sideways.
 ABCPlayer.prototype.disableScrolling = function disableScrolling() {
-  if (this.options?.isMobileBuild) {
-    dQ('body').style.overflow = "hidden";
-    dQ('html').style.overflow = "hidden";
-  }
-  else {
-    dQ('body').style.overflow = "visible";
-    dQ('html').style.overflow = "visible";
-    dQ('html').style.overflowX = "hidden";
-    dQ('html').style.overflowY = "auto";
-  }
+  dQ('body').style.overflow = "visible";
+  dQ('html').style.overflow = "visible";
+  dQ('html').style.overflowX = "hidden";
+  dQ('html').style.overflowY = "auto";
   this.isEnabled.scrolling = false;
 };
 
 //Over the notes the wheel is for moving them sideways (the scroller does that), so it must not also scroll the page.
 ABCPlayer.prototype.keepWheelOverNotesFromScrollingPage = function keepWheelOverNotesFromScrollingPage() {
   document.addEventListener("wheel", (e) => {
-    if (this.isEnabled.pageView || this.options?.isMobileBuild) return;
+    if (this.isEnabled.pageView) return;
     const wrapper = this.domBinding?.scrollingNotesWrapper;
     if (wrapper && e.target && wrapper.contains?.(e.target)) e.preventDefault?.();
   }, {passive: false});

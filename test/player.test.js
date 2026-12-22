@@ -1080,7 +1080,7 @@ describe("scrolling the page and the notes", () => {
     delete global.document;
   });
 
-  test("the page can still be scrolled up and down on a computer, but never sideways", () => {
+  test("the page can be scrolled up and down, but never sideways", () => {
     const {body, html} = pageStubs();
     const player = makePlayer();
     player.disableScrolling();
@@ -1090,13 +1090,13 @@ describe("scrolling the page and the notes", () => {
     expect(player.isEnabled.scrolling).toBe(false);
   });
 
-  test("the page stays fixed on a phone", () => {
+  test("that is the same on a phone", () => {
     const {body, html} = pageStubs();
     const player = makePlayer();
     player.options.isMobileBuild = true;
     player.disableScrolling();
-    expect(body.style.overflow).toBe("hidden");
-    expect(html.style.overflow).toBe("hidden");
+    expect(body.style.overflow).toBe("visible");
+    expect(html.style.overflowY).toBe("auto");
   });
 
   test("the wheel over the notes does not scroll the page, anywhere else it does", () => {
