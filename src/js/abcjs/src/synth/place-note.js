@@ -16,9 +16,14 @@
 var soundsCache = require('./sounds-cache');
 var pitchToNoteName = require('./pitch-to-note-name');
 
-function placeNote(outputAudioBuffer, sampleRate, sound, startArray) {
-	// sound contains { instrument, pitch, volume, len, pan, tempoMultiplier
-	// len is in whole notes. Multiply by tempoMultiplier to get seconds.
+// Making the sound of a note is in two parts, so that the audio of a tune can be mixed a little at a time (see prime in
+// create-synth.js): render makes the sound of one note, and mix adds it to the audio of the tune where it is played.
+
+// sound contains { instrument, pitch, volume, len, pan, tempoMultiplier
+// len is in whole notes. Multiply by tempoMultiplier to get seconds.
+// This returns a promise of { buffer, audible }, or of null if the note is not available: audible is how many of the
+// samples of the buffer are not silent.
+function render(sampleRate, sound) {
 	var OfflineAC = window.OfflineAudioContext ||
 		window.webkitOfflineAudioContext;
 
@@ -30,7 +35,7 @@ function placeNote(outputAudioBuffer, sampleRate, sound, startArray) {
 	var noteBuffer = soundsCache[sound.instrument][noteName];
 	if (noteBuffer === "error") { // If the note isn't available, just leave a blank spot
 		console.log("Didn't load note: " + sound.instrument + " " + noteName);
-		return;
+		return Promise.resolve(null);
 	}
 
 	// create audio buffer
@@ -62,7 +67,7 @@ function placeNote(outputAudioBuffer, sampleRate, sound, startArray) {
 	}
 	source.connect(source.gainNode);
 
-	// Do the process of creating the sound and placing it in the buffer
+	// Do the process of creating the sound
 	source.start(0);
 
 	if (source.noteOff) {
@@ -72,33 +77,34 @@ function placeNote(outputAudioBuffer, sampleRate, sound, startArray) {
 	}
 	var fnResolve;
 	offlineCtx.oncomplete = function(e) {
-		if (e.renderedBuffer) { // If the system gets overloaded then this can start failing. Just drop the note if so.
-			// Past len+0.3 the gain is 0, so only what comes before it is mixed in.
+		// If the system gets overloaded then renderedBuffer can be missing. Just drop the note if so.
+		if (e.renderedBuffer) {
+			// Past len+0.3 the gain is 0, so only what comes before it is needed.
 			var audible = Math.min(e.renderedBuffer.length, Math.ceil((len+0.3)*sampleRate)+1);
-			var from = [e.renderedBuffer.getChannelData(0), e.renderedBuffer.getChannelData(1)];
-			var to = [outputAudioBuffer.getChannelData(0), outputAudioBuffer.getChannelData(1)];
-			for (var i = 0; i < startArray.length; i++) {
-				copyToChannel(to, from, audible, Math.floor(startArray[i] * sound.tempoMultiplier * sampleRate));
-			}
-		}
-		fnResolve();
+			fnResolve({
+				audible: audible,
+				channels: [e.renderedBuffer.getChannelData(0), e.renderedBuffer.getChannelData(1)]
+			});
+		} else
+			fnResolve(null);
 	};
 	offlineCtx.startRendering();
-	return new Promise(function(resolve, reject) {
+	return new Promise(function(resolve) {
 		fnResolve = resolve;
 	});
 }
 
-var copyToChannel = function(toData, fromData, length, start) {
+// Mixes what render made into the channels of the audio of the tune (toChannels: [left, right]) from the sample start.
+function mix(toChannels, rendered, start) {
 	for (var ch = 0; ch < 2; ch++) {
-		var fromChannel = fromData[ch];
-		var toChannel = toData[ch];
+		var fromChannel = rendered.channels[ch];
+		var toChannel = toChannels[ch];
 		// Mix the current note into the existing track (what is past the end of the track is dropped)
-		var end = Math.min(length, toChannel.length - start);
+		var end = Math.min(rendered.audible, toChannel.length - start);
 		for (var n = 0; n < end; n++) {
 			toChannel[n + start] += fromChannel[n];
 		}
 	}
-};
+}
 
-module.exports = placeNote;
+module.exports = {render: render, mix: mix};
