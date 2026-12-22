@@ -182,7 +182,17 @@ select {
   padding-top: 5px;
 }
 
+@keyframes start-loading {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
 .playercontrols {
+  //above the notes below it: it can be scaled on a phone (a transform), which makes it a layer of its own, and
+  //the list of the tunes opens over the notes
+  position: relative;
+  z-index: 10;
   display: flex;
   flex-wrap: wrap; //a control that does not fit moves to the next row
   row-gap: 8px;
@@ -348,7 +358,28 @@ select {
       }
     }
     span.start {
+      position: relative;
       background: url("../images/content/player/play.svg") no-repeat;
+      //the audio of the tune is being made (see ABCPlayer.start): a ring turns around the button until it plays
+      &.loading::after {
+        content: "";
+        position: absolute;
+        top: -6px;
+        right: -6px;
+        bottom: -6px;
+        left: -6px;
+        box-sizing: border-box;
+        border: 4px solid rgba(37, 122, 174, 0.25);
+        border-top-color: #257aae;
+        border-radius: 50%;
+        animation: start-loading 0.9s linear infinite;
+        pointer-events: none;
+      }
+      @media (prefers-reduced-motion: reduce) {
+        &.loading::after {
+          animation-duration: 3s;
+        }
+      }
       &:hover {
         background-image: url("../images/content/player/play-active.svg");
       }

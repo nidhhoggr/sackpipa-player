@@ -78,6 +78,7 @@ function ABCPlayer({
   this.onStartCbQueue = [];
   this.tuneLoads = 0; //how many setTune calls have not finished (see beginTuneLoad)
   this.startAfterTuneLoads = false; //play was pressed while a tune was loading
+  this.isAudioLoading = false; //the audio of the tune is being made, after play was pressed (see start)
 
   this.domBinding = {};
 
@@ -1312,6 +1313,13 @@ ABCPlayer.prototype.beginTuneLoad = function beginTuneLoad() {
   return end;
 };
 
+ABCPlayer.prototype.setAudioLoading = function setAudioLoading(isLoading) {
+  this.isAudioLoading = !!isLoading;
+  const button = this.domBinding?.start;
+  button?.classList?.toggle("loading", !!isLoading);
+  button?.setAttribute?.("aria-busy", isLoading ? "true" : "false");
+};
+
 ABCPlayer.prototype.start = function() {
   if (this.tuneLoads > 0) {
     this.startAfterTuneLoads = true;
@@ -1330,8 +1338,17 @@ ABCPlayer.prototype.start = function() {
     }, 2000);
   }
   else if (this.synthControl) {
+      //The audio of a tune is made when play is pressed first (it can take seconds on a phone): the play button
+      //shows that it is loading until the audio starts, and presses meanwhile are ignored, not started twice
+      if (this.isAudioLoading) return;
+      const needsLoading = !this.synthControl.isLoaded;
+      if (needsLoading) this.setAudioLoading(true);
+      const loaded = () => {
+        if (needsLoading) this.setAudioLoading(false);
+        this.updatePlayButton();
+      };
       //the timer starts or pauses once the audio context resumes
-      Promise.resolve(this.synthControl.play()).then(() => this.updatePlayButton());
+      Promise.resolve(this.synthControl.play()).then(loaded, loaded);
       if (this.onStartCbQueue.length) {
         this.synthControl?.pause();
         _.each(this.onStartCbQueue, (cq, i) => {

@@ -1238,3 +1238,49 @@ describe("play while a tune is loading", () => {
     }
   });
 });
+
+describe("the play button while the audio is made", () => {
+  function loadingPlayer(isLoaded) {
+    const player = makePlayer();
+    const classes = new Set();
+    player.domBinding = {
+      start: {
+        classList: { toggle: (name, on) => (on ? classes.add(name) : classes.delete(name)) },
+        setAttribute: jest.fn(),
+      },
+    };
+    let finish;
+    player.synthControl = { isLoaded, play: jest.fn(() => new Promise((resolve) => { finish = resolve; })), pause: jest.fn() };
+    player.updatePlayButton = jest.fn();
+    return { player, classes, finish: () => finish() };
+  }
+
+  beforeEach(() => {
+    global.document = { querySelector: () => ({}), querySelectorAll: () => [] };
+  });
+
+  afterEach(() => {
+    delete global.document;
+  });
+
+  test("shows loading until the audio starts, and ignores presses meanwhile", () => {
+    const { player, classes, finish } = loadingPlayer(false);
+    player.start();
+    expect(classes.has("loading")).toBe(true);
+    player.start();
+    expect(player.synthControl.play).toHaveBeenCalledTimes(1);
+    finish();
+    return Promise.resolve().then(() => Promise.resolve()).then(() => {
+      expect(classes.has("loading")).toBe(false);
+      expect(player.isAudioLoading).toBe(false);
+      expect(player.updatePlayButton).toHaveBeenCalled();
+    });
+  });
+
+  test("a tune whose audio is made already starts at once, with no loading shown", () => {
+    const { player, classes } = loadingPlayer(true);
+    player.start();
+    expect(classes.has("loading")).toBe(false);
+    expect(player.synthControl.play).toHaveBeenCalledTimes(1);
+  });
+});
