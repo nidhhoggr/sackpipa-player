@@ -253,6 +253,7 @@ select {
     .controls:first-child .buttons {
       display: flex; //no line box above the round buttons, so they line up with the other titles
       align-items: flex-start;
+      gap: 14px;
     }
     .beatAndKey {
       display: flex;
