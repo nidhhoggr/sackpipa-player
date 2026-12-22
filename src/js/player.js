@@ -234,10 +234,30 @@ function ABCPlayer({
 
 export default ABCPlayer;
 
+//The wheel scrolls the notes sideways while it is over them (see keepWheelOverNotesFromScrollingPage), so
+//the page can still be scrolled up and down everywhere else. The notes are far wider than the page, so it never
+//scrolls sideways. On a phone the page stays fixed: swiping is not the wheel.
 ABCPlayer.prototype.disableScrolling = function disableScrolling() {
-  dQ('body').style.overflow = "hidden";
-  dQ('html').style.overflow = "hidden";
+  if (this.options?.isMobileBuild) {
+    dQ('body').style.overflow = "hidden";
+    dQ('html').style.overflow = "hidden";
+  }
+  else {
+    dQ('body').style.overflow = "visible";
+    dQ('html').style.overflow = "visible";
+    dQ('html').style.overflowX = "hidden";
+    dQ('html').style.overflowY = "auto";
+  }
   this.isEnabled.scrolling = false;
+};
+
+//Over the notes the wheel is for moving them sideways (the scroller does that), so it must not also scroll the page.
+ABCPlayer.prototype.keepWheelOverNotesFromScrollingPage = function keepWheelOverNotesFromScrollingPage() {
+  document.addEventListener("wheel", (e) => {
+    if (this.isEnabled.pageView || this.options?.isMobileBuild) return;
+    const wrapper = this.domBinding?.scrollingNotesWrapper;
+    if (wrapper && e.target && wrapper.contains?.(e.target)) e.preventDefault?.();
+  }, {passive: false});
 };
 
 ABCPlayer.prototype.isScrollingEnabled = function isScrollingEnabled() {
@@ -676,6 +696,7 @@ ABCPlayer.prototype.load = function() {
     this.instrument = new this.ioc.Instrument(this.instrumentOptions);
     this.applyInstrument();
     this.noteScroller = new this.ioc.HPS(this.hpsOptions.wrapperName, this.hpsOptions);
+    this.keepWheelOverNotesFromScrollingPage();
     this.songs.load({playerInstance: this});
     this.setCurrentSongFromClientParam();
 
