@@ -23,7 +23,9 @@ function placeNote(outputAudioBuffer, sampleRate, sound, startArray) {
 		window.webkitOfflineAudioContext;
 
 	var len = sound.len * sound.tempoMultiplier;
-	var offlineCtx = new OfflineAC(2,Math.floor((len+0.5)*sampleRate*2),sampleRate);
+	// The note is silent from len+0.5 seconds on (it is stopped then, and its gain is 0 from len+0.3), so
+	// nothing longer needs rendering or copying.
+	var offlineCtx = new OfflineAC(2,Math.floor((len+0.5)*sampleRate),sampleRate);
 	var noteName = pitchToNoteName[sound.pitch];
 	var noteBuffer = soundsCache[sound.instrument][noteName];
 	if (noteBuffer === "error") { // If the note isn't available, just leave a blank spot
@@ -71,8 +73,12 @@ function placeNote(outputAudioBuffer, sampleRate, sound, startArray) {
 	var fnResolve;
 	offlineCtx.oncomplete = function(e) {
 		if (e.renderedBuffer) { // If the system gets overloaded then this can start failing. Just drop the note if so.
+			// Past len+0.3 the gain is 0, so only what comes before it is mixed in.
+			var audible = Math.min(e.renderedBuffer.length, Math.ceil((len+0.3)*sampleRate)+1);
+			var from = [e.renderedBuffer.getChannelData(0), e.renderedBuffer.getChannelData(1)];
+			var to = [outputAudioBuffer.getChannelData(0), outputAudioBuffer.getChannelData(1)];
 			for (var i = 0; i < startArray.length; i++) {
-				copyToChannel(outputAudioBuffer, e.renderedBuffer, Math.floor(startArray[i] * sound.tempoMultiplier * sampleRate));
+				copyToChannel(to, from, audible, Math.floor(startArray[i] * sound.tempoMultiplier * sampleRate));
 			}
 		}
 		fnResolve();
@@ -83,14 +89,14 @@ function placeNote(outputAudioBuffer, sampleRate, sound, startArray) {
 	});
 }
 
-var copyToChannel = function(toBuffer, fromBuffer, start) {
+var copyToChannel = function(toData, fromData, length, start) {
 	for (var ch = 0; ch < 2; ch++) {
-		var fromData = fromBuffer.getChannelData(ch);
-		var toData = toBuffer.getChannelData(ch);
-
-		// Mix the current note into the existing track
-		for (var n = 0; n < fromData.length; n++) {
-			toData[n + start] += fromData[n];
+		var fromChannel = fromData[ch];
+		var toChannel = toData[ch];
+		// Mix the current note into the existing track (what is past the end of the track is dropped)
+		var end = Math.min(length, toChannel.length - start);
+		for (var n = 0; n < end; n++) {
+			toChannel[n + start] += fromChannel[n];
 		}
 	}
 };
