@@ -1,7 +1,7 @@
-import Instrument, { possibleTunings } from "../../src/js/instruments/sackpipa";
+import Instrument, { possibleTunings } from "folktabs-core/src/js/instruments/sackpipa";
 import { instrument as instrumentConfig } from "../../src/js/config/base";
 
-const pitchToNoteName = require("../../src/js/abcjs/src/synth/pitch-to-note-name");
+const pitchToNoteName = require("folktabs-core/src/js/abcjs/src/synth/pitch-to-note-name");
 
 // Same options the app passes: the shared instrument config plus abcjs's pitch table.
 const make = (overrides = {}) => new Instrument({ ...instrumentConfig, pitchToNoteName, ...overrides });
