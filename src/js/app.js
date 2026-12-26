@@ -15,6 +15,7 @@ import Sackpipa from "folktabs-core/src/js/instruments/sackpipa";
 import Storage from "folktabs-core/src/js/storage";
 import HPS from "folktabs-core/src/js/hps";
 import StateManagement from "folktabs-core/src/js/state";
+import { bindFitControls } from "folktabs-core/src/js/fit-controls";
 import "tippy.js/dist/tippy.css";
 import CustomSelect from "folktabs-core/src/js/vanilla-js-dropdown";
 import { bundledTunes } from "./abc-library";
@@ -51,6 +52,8 @@ const abcPlayer = new ABCPlayer({
 });
 abcPlayer.load().then(({player}) => {
   player.tooltipify();
+  //Fit transposes the song to the tuning (in memory), and Save keeps a copy of it
+  bindFitControls({player});
 });
 
 //Keeps the app for offline use, and lets it be installed (the service worker is built by webpack in production)
