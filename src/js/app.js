@@ -11,16 +11,20 @@ import "folktabs-core/src/scss/vanilla-js-dropdown.css";
 import ABCSongs from "folktabs-core/src/js/songs";
 import ABCSong from "folktabs-core/src/js/song";
 import ABCPlayer from "folktabs-core/src/js/player";
-import Instrument from "folktabs-core/src/js/instruments/sackpipa";
+import Sackpipa from "folktabs-core/src/js/instruments/sackpipa";
 import Storage from "folktabs-core/src/js/storage";
 import HPS from "folktabs-core/src/js/hps";
 import StateManagement from "folktabs-core/src/js/state";
 import "tippy.js/dist/tippy.css";
 import CustomSelect from "folktabs-core/src/js/vanilla-js-dropdown";
 import { bundledTunes } from "./abc-library";
+import withRecordedBagpipe from "./recorded-bagpipe";
 import "ldcover/dist/ldcv.min.css";
 import "lite-youtube-embed/src/lite-yt-embed.css";
 import "lite-youtube-embed/src/lite-yt-embed.js";
+
+//the recorded bagpipe: its drones are in the files of another program, and its notes are released quickly
+const Instrument = withRecordedBagpipe(Sackpipa);
 
 const stateMgr = new StateManagement({options: config});
 const songs = new ABCSongs({
