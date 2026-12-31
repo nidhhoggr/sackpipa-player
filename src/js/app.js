@@ -20,12 +20,14 @@ import "tippy.js/dist/tippy.css";
 import CustomSelect from "folktabs-core/src/js/vanilla-js-dropdown";
 import { bundledTunes } from "./abc-library";
 import withRecordedBagpipe from "./recorded-bagpipe";
+import withScaleTunes from "./scale-tunes";
 import "ldcover/dist/ldcv.min.css";
 import "lite-youtube-embed/src/lite-yt-embed.css";
 import "lite-youtube-embed/src/lite-yt-embed.js";
 
-//the recorded bagpipe: its drones are in the files of another program, and its notes are released quickly
-const Instrument = withRecordedBagpipe(Sackpipa);
+//the recorded bagpipe: its drones are in the files of another program, and its notes are released quickly;
+//and the scale of each tuning, which the "?" next to the tuning opens
+const Instrument = withScaleTunes(withRecordedBagpipe(Sackpipa));
 
 const stateMgr = new StateManagement({options: config});
 const songs = new ABCSongs({
